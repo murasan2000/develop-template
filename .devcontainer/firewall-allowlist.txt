@@ -1,0 +1,31 @@
+# dev コンテナから届いてよいホストの一覧（init-firewall.sh が読む）。
+#
+# 1 行 1 ホスト。# 以降はコメント。github.com 系は GitHub の公開 IP レンジで
+# 別途許可するので、ここには書かない。
+#
+# このファイルはイメージに焼き込まれる。編集したらコンテナをリビルドする
+# （ワークスペース側を書き換えただけでは効かない。Claude が自分で許可先を
+# 広げられないようにするため）。
+
+# --- Claude Code ---------------------------------------------------------------
+api.anthropic.com
+claude.ai
+console.anthropic.com
+platform.claude.com
+statsig.anthropic.com
+statsig.com
+sentry.io
+
+# --- パッケージ ------------------------------------------------------------------
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+
+# --- アプリが使う外部 API --------------------------------------------------------
+# Gemini Developer API。Vertex AI に切り替えるなら <location>-aiplatform.googleapis.com を足す。
+generativelanguage.googleapis.com
+
+# --- VS Code（拡張機能のインストール・更新） ----------------------------------------
+marketplace.visualstudio.com
+vscode.blob.core.windows.net
+update.code.visualstudio.com

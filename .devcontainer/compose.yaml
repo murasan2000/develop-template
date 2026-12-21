@@ -1,0 +1,71 @@
+# devcontainer 用の compose 定義（ADR-0001）。
+#
+# dev（VS Code と Claude Code が入って作業するコンテナ）と db だけを立てる。
+# api / web は dev の中でプロセスとして動かす（Claude が自分で起動・ログ確認・
+# 再起動まで回せるようにするため）。dev には docker ソケットを渡さない。
+#
+# 本番に近い形（api / web も別コンテナ）の確認は、リポジトリ直下の
+# docker-compose.yml をホストから使う。両方を同時に起動しないこと（ポートが衝突する）。
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # ツールのバージョンはここが唯一の指定場所。ホストの環境変数での上書きは
+      # その場しのぎ用で、恒久的な変更は既定値を書き換えてコミットする。
+      args:
+        TZ: ${TZ:-Asia/Tokyo}
+        NODE_VERSION: ${NODE_VERSION:-22}
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
+        DEBIAN_VARIANT: ${DEBIAN_VARIANT:-bookworm}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+        GIT_DELTA_VERSION: "0.18.2"
+        ZSH_IN_DOCKER_VERSION: "1.2.0"
+    # devcontainer はコンテナを起動したままにしておく必要がある。
+    command: sleep infinity
+    # init-firewall.sh が iptables / ipset を操作するための権限。
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      # 0 にすると egress 制限を掛けない（外部 API を調査するときなど一時的に使う）。
+      DEVCONTAINER_FIREWALL: ${DEVCONTAINER_FIREWALL:-1}
+      CLAUDE_CONFIG_DIR: /home/developer/.claude
+      NODE_OPTIONS: --max-old-space-size=4096
+      POWERLEVEL9K_DISABLE_GITSTATUS: "true"
+    volumes:
+      - ..:/workspace:cached
+      - commandhistory:/commandhistory
+      # Claude Code の設定と認証。ホストの ~/.claude はマウントしない
+      # （ホストの全プロジェクトの履歴・認証情報をコンテナに晒さないため）。
+      # ログインはこのボリュームに対して 1 回行えばよい。
+      - claude-config:/home/developer/.claude
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app_local_password
+      POSTGRES_DB: chat
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    # ポートはホストに公開しない。dev からは compose ネットワーク内の db:5432 で届く
+    # （.env.example の DATABASE_URL と一致する）。
+    volumes:
+      # postgres:18+ はデータを /var/lib/postgresql/<major>/docker に置くため、親に 1 点マウントする。
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d chat"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  commandhistory:
+  claude-config:
+  db-data:
