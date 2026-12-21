@@ -15,7 +15,7 @@ PostgreSQL のチャットアプリ）を置いてある。新しいアプリは
 | 分類                | 内容                                                                                                                    |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | サンプルアプリ      | チャットアプリ一式（`web/` + `api/` + `docker-compose.yml`）                                                            |
-| 開発環境            | `.devcontainer/`（Node / Python / クラウド CLI / Terraform / Lint）                                                     |
+| 開発環境            | `.devcontainer/`（compose で dev + db。Claude を egress 制限下で隔離）                                                   |
 | Lint / フォーマット | `ruff.toml` / `eslint.config.mjs` / `.prettierrc.json` / `.yamllint.yaml` / `.editorconfig` / `.pre-commit-config.yaml` |
 | Claude Code 設定    | `CLAUDE.md` / `.claude/`（エージェント・スキル・権限・フック）                                                          |
 
@@ -48,11 +48,12 @@ docker compose up --build
 
 | ドキュメント                                       | 内容                                                         |
 | -------------------------------------------------- | ------------------------------------------------------------ |
-| [CLAUDE.md](CLAUDE.md)                             | 開発ガイド。構成・規約・設計方針・ガードレールの意図         |
+| [CLAUDE.md](CLAUDE.md)                             | 開発ガイド。構成・規約・守るべきルール                       |
+| [docs/adr/](docs/adr/README.md)                    | 設計判断の記録（ADR）。ルールの「なぜ」はここ                |
 | [docs/api-contract.md](docs/api-contract.md)       | web / api / エージェント層の間の契約（3 層に跨る変更の起点） |
 | [.devcontainer/README.md](.devcontainer/README.md) | 開発コンテナのルール・バージョン指定・編集方法               |
 
-CI/CD パイプラインの定義とそのドキュメントは今後追加する。
+CI は `.github/workflows/ci.yml`（lint / 型 / テスト / 依存の脆弱性検査）。CD は今後追加する。
 
 ## 構成
 
@@ -105,7 +106,7 @@ Lint 設定はリポジトリルートに置く。プロジェクトのファイ
 | `issue-deepdive`    | GitHub issue の粒度・構成ルール                              |
 
 3 層に跨るタスクは「`task-planner` で計画 → 3 つの builder を並列実行 → 親が結合して
-commit」が既定の進め方。詳細は [CLAUDE.md](CLAUDE.md) の「サブエージェントの使い方」節。
+commit」が既定の進め方。詳細は [CLAUDE.md](CLAUDE.md) の「進め方」節。
 
 ## 新しいプロジェクトを作る
 
@@ -124,8 +125,9 @@ commit」が既定の進め方。詳細は [CLAUDE.md](CLAUDE.md) の「サブ�
 
 1. `.devcontainer/` を新しいリポジトリのルートにコピーする
 2. `devcontainer.json` の `name` を書き換える
-3. 使う Lint 設定（`ruff.toml` など）をルートにコピーする
-4. コンテナを開く
+3. `compose.yaml` の `db` が不要なら削り、`firewall-allowlist.txt` を使う外部 API に合わせる
+4. 使う Lint 設定（`ruff.toml` など）をルートにコピーする
+5. コンテナを開く
 
 以降はそのリポジトリで自由に変えてよい。要らないツールは Dockerfile から削る。
 バージョン指定や編集時の注意は [.devcontainer/README.md](.devcontainer/README.md) を参照。
