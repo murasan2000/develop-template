@@ -1,0 +1,80 @@
+# CLAUDE.md の「検証コマンド」を Claude 抜きで再現する。
+# 目的は Claude が自分の変更を甘く判定していないかを機械的に潰すことで、
+# ローカル検証の代わりではない（両方通るのが正常）。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 書き込み権限は与えない（第三者の PR でトークンを悪用させないため）。
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      # --frozen: ロックファイルと pyproject.toml の食い違いを CI で検出する。
+      - run: uv sync --all-groups --frozen
+      - run: uv run ruff check app/ tests/
+      - run: uv run ruff format --check app/ tests/
+      - run: uv run mypy app/
+      - run: uv run pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .claude/hooks/test_guard_tools.py
+
+  # 本番に載る依存（dev 依存は除く）の既知の脆弱性を検出する。
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: pip-audit
+        working-directory: api
+        # 除外は「上流の制約で今は上げられない」ものだけに限り、理由を書く。
+        # opentelemetry-api: google-adk が 1.42 系に固定しており、ADK の更新待ち。
+        run: |
+          uv export --no-dev --no-emit-project --frozen -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit --disable-pip -r "$RUNNER_TEMP/requirements.txt" \
+            --ignore-vuln CVE-2026-114603 \
+            --ignore-vuln CVE-2026-126360
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: npm audit
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
