@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 .claude/hooks/test_guard_tools.py
+      - run: python3 .claude/hooks/test_format_on_edit.py
 
   # 本番に載る依存（dev 依存は除く）の既知の脆弱性を検出する。
   audit:

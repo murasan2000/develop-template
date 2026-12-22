@@ -30,7 +30,6 @@
       "Bash(git pull *)",
       "Bash(git push *)",
       "Bash(git rebase *)",
-      "Bash(git reset --hard *)",
       "Bash(git cherry-pick *)",
       "Bash(gh issue view *)",
       "Bash(gh issue list *)",
@@ -41,7 +40,6 @@
       "Bash(gh pr diff *)",
       "Bash(gh pr checks *)",
       "Bash(gh pr create *)",
-      "Bash(gh pr merge *)",
       "Bash(gh pr close *)",
       "Bash(gh run list *)",
       "Bash(gh run view *)",
@@ -54,7 +52,9 @@
       "Bash(npm uninstall *)",
       "Bash(docker *)",
       "Edit(/.github/workflows/**)",
-      "Edit(/.claude/**)"
+      "Edit(/.claude/**)",
+      "Bash(git reset --hard *)",
+      "Bash(gh pr merge *)"
     ],
     "deny": [
       "Edit(uv.lock)",
@@ -82,6 +82,18 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-tools.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/format-on-edit.py\"",
+            "timeout": 60
           }
         ]
       }

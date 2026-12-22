@@ -15,12 +15,14 @@ Claude に毎回確認を求めると、作業が進まずトークンも無駄�
 
 - **allow**: ファイル編集（`Edit` / `Write`）と、テスト・lint・ビルド・git / gh の大半。
   最終的に PR で人間がレビューするため、この粒度の操作は都度確認しない。
-- **ask**: 次の 3 種類は毎回確認する。
+- **ask**: 次の 4 種類は毎回確認する。
   - 依存の増減（`uv add` 等）: インストールスクリプト経由でコードが実行され得るため。
   - `docker`: ホスト側のリソースを動かすため。
   - CI 定義とガードレール自身の編集（`Edit(/.github/workflows/**)` / `Edit(/.claude/**)`）:
     Claude が自分の制限を気づかれずに緩められないようにするため。
     パス指定の `ask` は `allow` の `Edit` / `Write` より先に評価される。
+  - 取り消しの効かない git / GitHub 操作（`git reset --hard` / `gh pr merge`）:
+    未コミットの作業を消す・main に入れる判断は人間が行う。
 - **deny**: ロックファイルの直接編集、`gh secret`、force push。
 - パスを対象にするルールは **`Edit(...)` / `Read(...)` だけが効く**。`Write(...)` にパスを書いても
   無視される（パス指定なしの bare `Write` は有効）。
@@ -42,9 +44,17 @@ permissions のパターンで書きにくいものだけを担当する。
 Bash だけでなく `Edit` / `Write` / `Read` も検査する。秘密情報の保護が使ったツールで変わっては
 いけないため。シェルのリダイレクトや `sed -i` が Edit ルールを素通りする穴も塞いでいる。
 
+### PostToolUse フック（`.claude/hooks/format-on-edit.py`）
+
+制限ではなく品質のためのフック。`Edit` / `Write` の直後に、**そのファイルだけ**を整形し、
+自動修正できる lint 違反を直す（api は ruff、web は prettier + eslint、その他は prettier）。
+自動で直せない違反だけを exit 2 で Claude に返し、その場で直させる。
+検証コマンドを回して失敗を読む往復を減らし、トークンを節約するのが目的。
+mypy / tsc のような全体を見る検査は遅いのでここでは回さず、検証コマンドと CI に任せる。
+
 ## Consequences
 
-- フックには回帰テスト（`.claude/hooks/test_guard_tools.py`）がある。ルールを足すときは
+- フックには回帰テスト（`test_guard_tools.py` / `test_format_on_edit.py`）があり、CI でも回す。ルールを足すときは
   **先にテストへケースを足す**。
 - 副作用として、コマンド文字列に `.env` というトークンが現れるだけでブロックされる。
   その場合は Bash ではなく `Write` ツールで書くか、`.env` を読むスクリプト
