@@ -15,7 +15,7 @@ PostgreSQL のチャットアプリ）を置いてある。新しいアプリは
 | 分類                | 内容                                                                                                                    |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | サンプルアプリ      | チャットアプリ一式（`web/` + `api/` + `docker-compose.yml`）                                                            |
-| 開発環境            | `.devcontainer/`（compose で dev + db。Claude を egress 制限下で隔離）                                                   |
+| 開発環境            | `.devcontainer/`（compose で dev + db。Claude を egress 制限下で隔離）                                                  |
 | Lint / フォーマット | `ruff.toml` / `eslint.config.mjs` / `.prettierrc.json` / `.yamllint.yaml` / `.editorconfig` / `.pre-commit-config.yaml` |
 | Claude Code 設定    | `CLAUDE.md` / `.claude/`（エージェント・スキル・権限・フック）                                                          |
 

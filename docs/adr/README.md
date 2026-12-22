@@ -30,26 +30,31 @@ ADR は必要なときだけ読まれる。
 - Date: YYYY-MM-DD
 
 ## Context
+
 何が問題で、どんな制約があったか。
 
 ## Decision
+
 何をすると決めたか。ルールとして読める形で書く。
 
 ## Consequences
+
 得るもの・失うもの・今後やらなければならないこと。
 
 ## Alternatives
+
 検討して採らなかった案と、その理由。
 ```
 
 ## 一覧
 
-| No. | タイトル | Status |
-| --- | --- | --- |
-| [0001](0001-dev-environment.md) | 開発環境は compose ベースの devcontainer で、Claude を隔離して動かす | Accepted |
-| [0002](0002-three-layer-contract.md) | web / api / agent の 3 層と、`api-contract.md` を唯一の契約にする | Accepted |
-| [0003](0003-two-history-stores.md) | 会話履歴を「アプリの表示用」と「ADK の作業記憶」の 2 系統で持つ | Accepted |
-| [0004](0004-sse-streaming.md) | 応答は SSE でストリーミングし、失敗は `event: error` で返す | Accepted |
-| [0005](0005-llm-error-translation.md) | LLM の失敗は機械可読な code に分類し、API 層で文言に変換する | Accepted |
-| [0006](0006-file-storage.md) | ファイル実体は `FileStorage` 越しの置き場に、DB にはメタデータだけ | Accepted |
-| [0007](0007-guardrails.md) | Claude のガードレールを permissions と PreToolUse フックの 2 段で組む | Accepted |
+| No.                                   | タイトル                                                              | Status   |
+| ------------------------------------- | --------------------------------------------------------------------- | -------- |
+| [0001](0001-dev-environment.md)       | 開発環境は compose ベースの devcontainer で、Claude を隔離して動かす  | Accepted |
+| [0002](0002-three-layer-contract.md)  | web / api / agent の 3 層と、`api-contract.md` を唯一の契約にする     | Accepted |
+| [0003](0003-two-history-stores.md)    | 会話履歴を「アプリの表示用」と「ADK の作業記憶」の 2 系統で持つ       | Accepted |
+| [0004](0004-sse-streaming.md)         | 応答は SSE でストリーミングし、失敗は `event: error` で返す           | Accepted |
+| [0005](0005-llm-error-translation.md) | LLM の失敗は機械可読な code に分類し、API 層で文言に変換する          | Accepted |
+| [0006](0006-file-storage.md)          | ファイル実体は `FileStorage` 越しの置き場に、DB にはメタデータだけ    | Accepted |
+| [0007](0007-guardrails.md)            | Claude のガードレールを permissions と PreToolUse フックの 2 段で組む | Accepted |
+| [0008](0008-feature-driven-flow.md)   | 機能単位の仕様（FDD 風）で進め、TDD は採らない                        | Accepted |

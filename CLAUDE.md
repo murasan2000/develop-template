@@ -20,7 +20,7 @@ web/   React + TypeScript + Vite
   src/components/ 表示   src/hooks/ 状態と API 呼び出し
   src/api/client.ts       バックエンド呼び出しの集約（SSE 含む）
   src/types/api.ts        docs/api-contract.md に 1:1 対応
-docs/  api-contract.md（層の間の契約）/ adr/（設計判断）/ plans/（実装計画）
+docs/  api-contract.md（層の間の契約）/ features/（機能仕様）/ plans/（実装計画）/ adr/（設計判断）
 scripts/dev-api.sh        devcontainer 内で api を起動する
 ```
 
@@ -40,12 +40,13 @@ docker compose up --build         # 本番に近い形の最終確認（ホス�
 ```bash
 cd api && uv run ruff check app/ tests/ && uv run ruff format --check app/ tests/ && uv run mypy app/ && uv run pytest -q
 cd web && npm run lint && npm run build
-python3 .claude/hooks/test_guard_tools.py
+python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_on_edit.py
 ```
 
 - テストは LLM を呼ばない。エージェント層は `Protocol` 境界でフェイクに差し替え、DB は
   `sqlite+aiosqlite`。API キー無しで全テストが通るのが正常。
-- 品質は「型（mypy strict / tsc）+ lint + 契約 + 既存テスト」で担保する。TDD はしない。
+- 品質は「型（mypy strict / tsc）+ lint + 契約 + 既存テスト」で担保する。TDD はしない
+  （[ADR-0008](docs/adr/0008-feature-driven-flow.md)）。
   既存テストは回帰検知として通し続け、バグを直したときは再発防止のケースを足す。
 
 ## アーキテクチャのルール
@@ -81,17 +82,22 @@ python3 .claude/hooks/test_guard_tools.py
 ## 進め方
 
 1. Issue を作る（粒度は `issue-deepdive` スキル）。
-2. 3 層に跨るなら `task-planner` で `docs/plans/<topic>.md` を書かせ、契約の変更有無を確定する。
+2. **`docs/features/<topic>.md` に受け入れ条件と非ゴールを書く**（テンプレートは
+   `docs/features/README.md`）。非ゴールに書いたものは実装中に広げない。
+3. 3 層に跨るなら `task-planner` で `docs/plans/<topic>.md` を書かせ、契約の変更有無を確定する。
    自明な修正には使わない。
-3. 実装する。契約変更と依存追加は親が先に行い、builder（`frontend-builder` /
+4. 実装する。契約変更と依存追加は親が先に行い、builder（`frontend-builder` /
    `backend-builder` / `agent-builder`）を並列に呼ぶ。commit は親がまとめて行う。
-4. 上記の検証コマンドを通す。
-5. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
-6. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR、`Refs #N`）。
+5. 上記の検証コマンドを通し、受け入れ条件どおりに動くことを確かめる。
+6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
+7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR、`Refs #N`）。
+   PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
 
 ## ガードレール
 
 `.claude/settings.json`（permissions）と `.claude/hooks/guard-tools.py`（PreToolUse）の 2 段。
+加えて `format-on-edit.py`（PostToolUse）が編集したファイルを整形・lint し、自動で直せない
+違反だけを返してくる。返ってきたらその場で直す。
 意図と仕様は [ADR-0007](docs/adr/0007-guardrails.md)。
 
 - フックのルールを足すときは、**先に `test_guard_tools.py` にケースを足す**。
