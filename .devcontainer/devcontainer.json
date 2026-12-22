@@ -1,37 +1,21 @@
 {
-  // Dev container definition. Copy this whole directory into a project and
-  // change `name`; from then on the project owns it and edits it in place.
+  // 開発コンテナの定義（ADR-0001）。compose.yaml の dev サービスに入って作業する。
+  // プロジェクトにコピーしたら `name` を書き換え、以後はプロジェクトの持ち物として編集する。
   "name": "Develop Template",
 
-  "build": {
-    "dockerfile": "Dockerfile",
-    // Only the Dockerfile is needed to build, so the context stays this
-    // directory. Change it to ".." if a COPY needs files from the project root.
-    "context": ".",
-    // Toolchain versions.
-    //
-    // Each value falls back to the default below, but can be overridden from the
-    // host environment without editing this file, e.g.:
-    //
-    //   NODE_VERSION=20 PYTHON_VERSION=3.12 devcontainer up --workspace-folder .
-    //
-    // Prefer editing the defaults here, so the versions are committed with the
-    // project rather than living in someone's shell.
-    "args": {
-      "TZ": "${localEnv:TZ:Asia/Tokyo}",
-      "NODE_VERSION": "${localEnv:NODE_VERSION:22}",
-      "PYTHON_VERSION": "${localEnv:PYTHON_VERSION:3.13}",
-      "DEBIAN_VARIANT": "${localEnv:DEBIAN_VARIANT:bookworm}",
-      "TERRAFORM_VERSION": "${localEnv:TERRAFORM_VERSION:1.16.2}",
-      "CLAUDE_CODE_VERSION": "${localEnv:CLAUDE_CODE_VERSION:latest}",
-      "GIT_DELTA_VERSION": "0.18.2",
-      "ZSH_IN_DOCKER_VERSION": "1.2.0"
-    }
-  },
+  "dockerComposeFile": ["compose.yaml"],
+  "service": "dev",
+  "runServices": ["dev", "db"],
+  "shutdownAction": "stopCompose",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "developer",
 
-  // NET_ADMIN / NET_RAW are only needed if the project adds an egress firewall
-  // init script. Drop them if it does not.
-  "runArgs": ["--cap-add=NET_ADMIN", "--cap-add=NET_RAW"],
+  // api / web は dev の中で起動する。ホストのブラウザから見えるように転送する。
+  "forwardPorts": [5173, 8000],
+  "portsAttributes": {
+    "5173": { "label": "web" },
+    "8000": { "label": "api" }
+  },
 
   "customizations": {
     "vscode": {
@@ -43,9 +27,7 @@
         "ms-python.python",
         "ms-python.vscode-pylance",
         "charliermarsh.ruff",
-        "hashicorp.terraform",
         "redhat.vscode-yaml",
-        "ms-azuretools.vscode-docker",
         "timonwong.shellcheck",
         "editorconfig.editorconfig"
       ],
@@ -58,7 +40,7 @@
         "[python]": {
           "editor.defaultFormatter": "charliermarsh.ruff"
         },
-        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.defaultInterpreterPath": "/workspace/api/.venv/bin/python",
         "terminal.integrated.defaultProfile.linux": "zsh",
         "terminal.integrated.profiles.linux": {
           "bash": { "path": "bash", "icon": "terminal-bash" },
@@ -68,29 +50,10 @@
     }
   },
 
-  "remoteUser": "developer",
-
-  "mounts": [
-    // Shell history survives rebuilds.
-    "source=devcontainer-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
-    // Named volumes for cloud credentials: `gcloud auth login` / `az login`
-    // only have to be done once per project.
-    "source=devcontainer-gcloud-${devcontainerId},target=/home/developer/.config/gcloud,type=volume",
-    "source=devcontainer-azure-${devcontainerId},target=/home/developer/.azure,type=volume",
-    // Reuse the host's Claude Code configuration.
-    "source=${localEnv:HOME}/.claude,target=/home/developer/.claude,type=bind"
-  ],
-
-  "containerEnv": {
-    "NODE_OPTIONS": "--max-old-space-size=4096",
-    "CLAUDE_CONFIG_DIR": "/home/developer/.claude",
-    "POWERLEVEL9K_DISABLE_GITSTATUS": "true"
-  },
-
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=delegated",
-  "workspaceFolder": "/workspace",
-
-  // Run from the workspace, so editing it does not require an image rebuild.
+  // 依存の解決はワークスペースのスクリプトで行う（編集してもリビルド不要にするため）。
   "postCreateCommand": ".devcontainer/post-create.sh",
-  "waitFor": "postCreateCommand"
+  // egress 制限は起動のたびに掛け直す（許可ホストの IP を引き直すため）。
+  // DEVCONTAINER_FIREWALL=0 で起動したときだけ掛けない。
+  "postStartCommand": "if [ \"${DEVCONTAINER_FIREWALL:-1}\" = 1 ]; then sudo /usr/local/bin/init-firewall.sh; else echo 'firewall disabled (DEVCONTAINER_FIREWALL=0)'; fi",
+  "waitFor": "postStartCommand"
 }

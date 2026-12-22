@@ -61,11 +61,6 @@ for dir in "${PROJECT_DIRS[@]}"; do
   fi
 done
 
-# --- Terraform ---------------------------------------------------------------
-if compgen -G "*.tf" >/dev/null || [ -d terraform ]; then
-  log "Terraform configuration found - skipping automatic init (run 'terraform init' yourself)"
-fi
-
 # --- pre-commit --------------------------------------------------------------
 if [ -f .pre-commit-config.yaml ] && [ -d .git ]; then
   log "installing pre-commit hooks"
@@ -88,10 +83,8 @@ log "toolchain:"
 printf '  node       %s\n' "$(ver node --version)"
 printf '  python     %s\n' "$(ver python --version)"
 printf '  uv         %s\n' "$(ver uv --version)"
-printf '  terraform  %s\n' "$(terraform version -json 2>/dev/null | jq -r '.terraform_version // "n/a"')"
-printf '  gcloud     %s\n' "$(gcloud version 2>/dev/null | awk '/^Google Cloud SDK/ {print $NF; exit}')"
-printf '  az         %s\n' "$(az version --output json 2>/dev/null | jq -r '."azure-cli" // "n/a"')"
-printf '  aws        %s\n' "$(aws --version 2>&1 | awk '{print $1}')"
+printf '  gh         %s\n' "$(ver gh --version)"
+printf '  claude     %s\n' "$(ver claude --version)"
 printf '  pre-commit %s\n' "$(ver pre-commit --version)"
 printf '  ruff       %s\n' "$(ver ruff --version)"
 printf '  eslint     %s\n' "$(ver eslint --version)"
