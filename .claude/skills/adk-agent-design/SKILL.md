@@ -54,7 +54,7 @@ agent = Agent(
     model="gemini-3.8-flash",
     instruction=...,
     description=...,
-    tools=[my_tool],  # 素の関数でよい
+    tools=[build_skill_toolset()],  # ツールは Skill 経由でだけ渡す（次の「ツールと Skill を足すとき」）
 )
 app = App(name="chat_template", root_agent=agent)
 runner = Runner(app=app, session_service=session_service)
@@ -146,6 +146,18 @@ except Exception as e:
 例外は機械可読な `code` を持つ専用クラスにして送出する。API 層がそれを見て
 ユーザー向けの文言（混雑／レート制限／設定ミス）に振り分けられるようにするため、
 `RuntimeError` にメッセージを詰め込まない。
+
+## ツールと Skill を足すとき
+
+1. `tools.py` に素の関数を書き、`TOOLS` に `ToolDeclaration`（副作用・扱うデータ）を付けて登録する。
+   迷ったら重いほうを選ぶ。外部に何か送るなら、読み取りが目的でも `EXTERNAL_SEND`。
+2. `api/app/skills/<name>/SKILL.md` に手順を書く。`description` は「いつ使うか」（最初からモデルに
+   見えるのは名前とこれだけ）。使うツールは `metadata.adk_additional_tools` に並べる。
+3. 利用者のデータに触れるツールは、`tool_context: ToolContext` を引数に取り、
+   `Principal(user_id=tool_context.user_id)` で認可する。利用者の ID をモデルの引数にしない。
+
+副作用のあるツールは、承認の仕組みができるまでモデルに見えない
+（[ADR-0014](../../../docs/adr/0014-skill-toolset-and-tool-policy.md)）。`Agent(tools=[...])` に直接足して回避しない。
 
 ## 新規エージェントを足すときの型
 

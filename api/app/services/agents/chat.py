@@ -15,7 +15,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.workflow import RetryConfig
 
 from app.services.agents.prompts import CHAT_AGENT_DESCRIPTION, CHAT_AGENT_INSTRUCTION
-from app.services.agents.tools import get_current_time
+from app.services.agents.skills import build_skill_toolset
 
 # ADK の `RetryConfig` の既定（initial_delay=1.0, backoff_factor=2.0,
 # max_delay=60.0）は最大待ち時間が長すぎ、チャットの体感を損なうため、
@@ -74,6 +74,7 @@ def build_chat_agent(*, model: str | BaseLlm, max_retry_attempts: int = 3) -> Ag
         model=model,
         instruction=CHAT_AGENT_INSTRUCTION,
         description=CHAT_AGENT_DESCRIPTION,
-        tools=[get_current_time],
+        # ツールは直接渡さず、必ず Skill とポリシーを通す（ADR-0014）。
+        tools=[build_skill_toolset()],
         retry_config=_build_retry_config(max_retry_attempts),
     )
