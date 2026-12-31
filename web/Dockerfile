@@ -24,7 +24,7 @@ COPY . .
 RUN npm run build
 
 # --- 本番用: 静的配信のみ。/api は前段のリバースプロキシで API に振る想定 -----
-FROM nginx:1.29-alpine AS prod
+FROM nginx:1.31-alpine AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
