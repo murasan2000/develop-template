@@ -20,6 +20,7 @@ api/   FastAPI（Python 3.13 / uv）
   app/skills/<name>/SKILL.md  アプリのエージェントの Skill
   app/types/  app/utils/  型 / 純粋関数
   tests/                  pytest（LLM・ネットワーク非依存）
+  evals/                  エージェントの評価（本物の LLM を呼ぶ。手で実行）
 web/   React + TypeScript + Vite
   src/components/ 表示   src/hooks/ 状態と API 呼び出し
   src/api/client.ts       バックエンド呼び出しの集約（SSE 含む）
@@ -28,6 +29,7 @@ web/   React + TypeScript + Vite
 docs/  api-contract.md（層の間の契約）/ features/（機能仕様）/ plans/（実装計画）/ adr/（設計判断）
       PRODUCT.md / DESIGN.md / SECURITY.md（今の方針）
 scripts/dev-api.sh        devcontainer 内で api を起動する
+scripts/eval-agent.sh     エージェントの評価を実行する
 scripts/verify/           動作確認のスクリプト（verify スキルが使う）
 ```
 
@@ -45,7 +47,7 @@ docker compose up --build         # 本番に近い形の最終確認（ホス�
 検証コマンド（CI `.github/workflows/ci.yml` と同じ内容。**両方通るのが正常**）:
 
 ```bash
-cd api && uv run ruff check app/ tests/ && uv run ruff format --check app/ tests/ && uv run mypy app/ && uv run pytest -q
+cd api && uv run ruff check app/ tests/ evals/ && uv run ruff format --check app/ tests/ evals/ && uv run mypy app/ evals/ && uv run pytest -q
 cd web && npm run lint && npm run build && npm run check:api-types
 python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_on_edit.py
 ```

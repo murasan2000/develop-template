@@ -28,6 +28,8 @@ from google.adk.agents.run_config import RunConfig, StreamingMode  # type: ignor
 from google.adk.apps import App
 from google.adk.events.event import Event
 from google.adk.flows.llm_flows.functions import REQUEST_CONFIRMATION_FUNCTION_CALL_NAME
+from google.adk.models.base_llm import BaseLlm
+from google.adk.plugins.base_plugin import BasePlugin
 from google.adk.sessions import BaseSessionService, DatabaseSessionService, InMemorySessionService
 from google.genai import types
 
@@ -345,9 +347,10 @@ class ChatAgentRuntime:
 async def create_chat_runtime(
     *,
     database_url: str | None,
-    model: str,
+    model: str | BaseLlm,
     app_name: str = _DEFAULT_APP_NAME,
     max_retry_attempts: int = 3,
+    plugins: Sequence[BasePlugin] = (),
 ) -> ChatAgentRuntime:
     """`ChatAgentRuntime` を組み立てる。
 
@@ -360,6 +363,8 @@ async def create_chat_runtime(
     対するリトライ回数の上限で、そのまま `build_chat_agent` に渡す
     （実際のリトライ設定の組み立ては `chat.py` 側の責務）。バックエンドが
     環境変数（例: `AGENT_RETRY_MAX_ATTEMPTS`）から値を渡すことを想定している。
+
+    `plugins` は、本番と同じ組み立てのまま動きを観察するための口（`api/evals/` が使う）。
     """
     session_service: BaseSessionService
     if database_url is None:
@@ -368,12 +373,12 @@ async def create_chat_runtime(
         session_service = DatabaseSessionService(db_url=database_url)
 
     agent = build_chat_agent(model=model, max_retry_attempts=max_retry_attempts)
-    app = App(name=app_name, root_agent=agent)
+    app = App(name=app_name, root_agent=agent, plugins=list(plugins))
     runner = Runner(app=app, session_service=session_service)
 
     return ChatAgentRuntime(
         runner=runner,
         session_service=session_service,
         app_name=app_name,
-        model=model,
+        model=model if isinstance(model, str) else model.model,
     )

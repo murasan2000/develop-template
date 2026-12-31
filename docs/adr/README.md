@@ -66,3 +66,4 @@ ADR は必要なときだけ読まれる。
 | [0013](0013-principal-and-ownership.md)       | 認証は差し込み口（Principal）だけを持ち、所有者での絞り込みはリポジトリ層で行う | Accepted        |
 | [0014](0014-skill-toolset-and-tool-policy.md) | Skill は ADK の SkillToolset に載せ、ツールはポリシーで絞って見せる             | Amended by 0015 |
 | [0015](0015-tool-approval.md)                 | 承認は ADK の確認の仕組みで止め、答えはアプリの DB で確定させる                 | Accepted        |
+| [0016](0016-agent-evals.md)                   | エージェントの評価は、本番と同じ組み立てをコードの判定で確かめ、手で実行する    | Accepted        |
