@@ -5,7 +5,7 @@
 一切行わない（それは `FileStorage` の責務）。呼び出し元（`app/servers/api.py`）
 が DB 操作と `FileStorage` 呼び出しを組み合わせる。
 
-利用者の依頼でファイルを取り出す関数は `Principal` を必須で受け取り、所有者で絞る（ADR-0012）。
+利用者の依頼でファイルを取り出す関数は `Principal` を必須で受け取り、所有者で絞る（ADR-0013）。
 例外は孤児の掃除（`list_orphan_file_records`）で、利用者ではなくシステムの処理なので全員分を見る。
 """
 

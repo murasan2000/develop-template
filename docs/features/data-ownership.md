@@ -22,4 +22,4 @@ ID を知っていれば誰の会話・ファイルでも取れる状態のま�
 - 認証（ログイン・トークンの検証）。`get_principal` を派生プロジェクトで差し替える。
 - 会話・ファイルの共有、管理者の権限。
 - ツールの認可・承認（murasan2000/develop-template#15）。
-- 既存 DB の自動マイグレーション（手順は [ADR-0012](../adr/0012-principal-and-ownership.md)）。
+- 既存 DB の自動マイグレーション（手順は [ADR-0013](../adr/0013-principal-and-ownership.md)）。

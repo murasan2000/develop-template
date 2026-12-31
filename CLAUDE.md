@@ -74,7 +74,7 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
    メタデータだけ**。設定値は `app/config.py` に集約。→ [ADR-0006](docs/adr/0006-file-storage.md)
 8. **会話・ファイルの取得は `Principal` を渡してリポジトリ層で絞る**。他人のものは 404。
    Principal を決めるのは `app/servers/auth.py` だけ（認証はまだ無く固定値）。
-   → [ADR-0012](docs/adr/0012-principal-and-ownership.md)
+   → [ADR-0013](docs/adr/0013-principal-and-ownership.md)
 
 ## コーディング規約
 

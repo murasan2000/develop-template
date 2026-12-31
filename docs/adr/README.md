@@ -62,4 +62,4 @@ ADR は必要なときだけ読まれる。
 | [0009](0009-trust-boundaries.md)        | エージェントの信頼の境界と、基盤とアプリの守りの分担                            | Accepted        |
 | [0010](0010-dev-operating-model.md)     | 開発時のエージェントの運用モデル（Skill 中心・クラウドで無人・検証と自動化）    | Accepted        |
 | [0011](0011-app-agent-architecture.md)  | アプリのエージェントを「Skill + ツール + ポリシー + 実行環境」で組み立てる      | Accepted        |
-| [0012](0012-principal-and-ownership.md) | 認証は差し込み口（Principal）だけを持ち、所有者での絞り込みはリポジトリ層で行う | Accepted        |
+| [0013](0013-principal-and-ownership.md) | 認証は差し込み口（Principal）だけを持ち、所有者での絞り込みはリポジトリ層で行う | Accepted        |
