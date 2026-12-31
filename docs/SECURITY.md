@@ -41,6 +41,7 @@
 - permissions と PreToolUse フック（秘密情報・force push・危険な削除を止める）
   （[ADR-0007](adr/0007-guardrails.md)）
 - pre-commit の gitleaks / detect-private-key
+- MCP サーバは既定で 1 つもつながない。足すときの注意は [mcp.md](mcp.md)
 - CI: ruff のセキュリティルール（S）、依存の脆弱性検査（pip-audit / npm audit）、Dependabot
 
 ### アプリ

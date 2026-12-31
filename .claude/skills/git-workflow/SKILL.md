@@ -53,7 +53,14 @@ git switch -c claude/feature/<topic>
 - `fix(doc): セットアップ手順のポート番号を修正`
 - `bug(infra): compose の db ヘルスチェック前に api が起動する問題を修正`
 
-## 4. やらないこと
+## 4. PR と Issue を紐づける
+
+- PR の本文に `Closes #N` を書く。main にマージされると Issue も閉じ、閉じ忘れが残らない。
+  Issue が複数なら `Closes #1, closes #2` のように 1 件ずつキーワードを付ける。
+- その PR だけでは Issue が終わらない（複数の PR に分けた途中、人の確認が残る）ときは
+  `Refs #N` にし、最後の PR で `Closes #N` を書く。
+
+## 5. やらないこと
 
 - force push（`--force` / `-f` / `--force-with-lease`）。フックでブロックされている。
   履歴の書き換えが必要ならユーザー自身が行う。

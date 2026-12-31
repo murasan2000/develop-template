@@ -18,6 +18,7 @@ PostgreSQL のチャットアプリ）を置いてある。新しいアプリは
 | 開発環境            | `.devcontainer/`（compose で dev + db。Claude を egress 制限下で隔離）                                                  |
 | Lint / フォーマット | `ruff.toml` / `eslint.config.mjs` / `.prettierrc.json` / `.yamllint.yaml` / `.editorconfig` / `.pre-commit-config.yaml` |
 | Claude Code 設定    | `CLAUDE.md` / `.claude/`（エージェント・スキル・権限・フック）                                                          |
+| MCP のひな形        | `.mcp.json`（空。足し方は [docs/mcp.md](docs/mcp.md)）                                                                  |
 
 ### サンプルアプリの構成
 
@@ -53,6 +54,7 @@ docker compose up --build
 | [docs/PRODUCT.md](docs/PRODUCT.md) / [DESIGN.md](docs/DESIGN.md) / [SECURITY.md](docs/SECURITY.md) | 今の方針（プロダクト原則・設計原則・脅威モデル）             |
 | [docs/api-contract.md](docs/api-contract.md)                                                       | web / api / エージェント層の間の契約（3 層に跨る変更の起点） |
 | [.devcontainer/README.md](.devcontainer/README.md)                                                 | 開発コンテナのルール・バージョン指定・編集方法               |
+| [docs/mcp.md](docs/mcp.md)                                                                         | 開発時の Claude Code に MCP サーバを足す手順と注意点         |
 
 CI は `.github/workflows/ci.yml`（lint / 型 / テスト / 依存の脆弱性検査）。CD は今後追加する。
 
@@ -102,9 +104,26 @@ Lint 設定はリポジトリルートに置く。プロジェクトのファイ
 | `task-planning`     | 3 層に跨るタスクの実装計画（契約変更の有無・進め方）         |
 | `verify`            | アプリを起動し、ブラウザで受け入れ条件を確かめる             |
 | `steward`           | PR を CI 緑・レビュー対応済みまで面倒を見る約束事            |
+| `maintenance`       | 定期メンテを 1 種類ずつ小さな PR にする手順                  |
 
 3 層に跨るタスクは「`task-planning` で計画と契約を確定 → 順に実装（大きければ並列に分ける）→
 verify で確かめて commit」が既定の進め方。詳細は [CLAUDE.md](CLAUDE.md) の「進め方」節。
+
+### 定期メンテをスケジュールで回す
+
+スケジュールは claude.ai 側に置き、リポジトリには手順（`maintenance` スキル）だけを置く
+（[ADR-0010](docs/adr/0010-dev-operating-model.md)）。[claude.ai/code/routines](https://claude.ai/code/routines)
+か、CLI の `/schedule` で、このリポジトリを対象に種類ごとに 1 つずつ登録する。
+
+| 頻度の目安    | プロンプト                                               |
+| ------------- | -------------------------------------------------------- |
+| 週 1 回       | `maintenance` スキルの「依存」を実行してください。       |
+| 月 1 回       | `maintenance` スキルの「文書のずれ」を実行してください。 |
+| 月 1 回       | `maintenance` スキルの「不要コード」を実行してください。 |
+| 3 か月に 1 回 | `maintenance` スキルの「CI の時間」を実行してください。  |
+
+直すものが無ければ PR は作られない。CI 定義の編集や依存の追加・削除は `.claude/settings.json` の
+`ask` に当たるため、そこで承認待ちになる（実行中のセッションを開いて答える）。
 
 ## 新しいプロジェクトを作る
 

@@ -25,7 +25,9 @@ api/tests/              pytest（ネットワーク・LLM 非依存）
 ## 型の使い分け
 
 - **Pydantic**: API 境界（リクエスト / レスポンス）。`app/types/api.py`。
-  フロントの `web/src/types/api.ts` と 1:1 で対応させる。
+  フロントの型はここから生成する。変えたら `cd web && npm run generate:api-types` で
+  作り直し、同じ PR に含める（忘れると CI の `api-types` が落ちる）。
+  レスポンス型に既定値のあるフィールドを足すときは、`MessageOut` と同じ `model_config` を付ける。
 - **SQLAlchemy モデル**: 永続化の形。API のレスポンス型を兼ねさせない
   （DB のカラム変更がそのまま API の破壊的変更になるのを防ぐため）。
 - **TypedDict / Protocol**: 内部の受け渡しや、実装を差し替える境界。

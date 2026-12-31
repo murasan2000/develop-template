@@ -21,7 +21,8 @@ api/   FastAPI（Python 3.13 / uv）
 web/   React + TypeScript + Vite
   src/components/ 表示   src/hooks/ 状態と API 呼び出し
   src/api/client.ts       バックエンド呼び出しの集約（SSE 含む）
-  src/types/api.ts        docs/api-contract.md に 1:1 対応
+  src/types/api.ts        画面が使う型（generated.ts の再公開 + SSE の手書き分）
+  src/types/generated.ts  API の OpenAPI から生成（手で編集しない）
 docs/  api-contract.md（層の間の契約）/ features/（機能仕様）/ plans/（実装計画）/ adr/（設計判断）
       PRODUCT.md / DESIGN.md / SECURITY.md（今の方針）
 scripts/dev-api.sh        devcontainer 内で api を起動する
@@ -43,7 +44,7 @@ docker compose up --build         # 本番に近い形の最終確認（ホス�
 
 ```bash
 cd api && uv run ruff check app/ tests/ && uv run ruff format --check app/ tests/ && uv run mypy app/ && uv run pytest -q
-cd web && npm run lint && npm run build
+cd web && npm run lint && npm run build && npm run check:api-types
 python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_on_edit.py
 ```
 
@@ -57,6 +58,8 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 
 1. **層を跨ぐ形は `docs/api-contract.md` が唯一の正**。3 層に跨る変更は契約を先に直す。
    片側だけ直して辻褄を合わせない。→ [ADR-0002](docs/adr/0002-three-layer-contract.md)
+   `api/app/types/api.py` かエンドポイントを変えたら `cd web && npm run generate:api-types` で
+   web の型を作り直す（CI が差分を検査する）。→ [ADR-0012](docs/adr/0012-generated-web-types.md)
 2. **`conversations` / `messages`（表示用）と ADK の SessionService（作業記憶）を統合しない**。
    スキーマは SQLAlchemy モデルが正で `create_all`。本番前に Alembic に置き換える。
    → [ADR-0003](docs/adr/0003-two-history-stores.md)
@@ -98,7 +101,7 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 5. 上記の検証コマンドを通し、**`verify` スキルで画面から受け入れ条件を確かめる**。
    テストが通っただけでは「動いた」と報告しない。
 6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
-7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR、`Refs #N`）。
+7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR。本文に `Closes #N`）。
    PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
 8. PR を出したら、CI が緑・競合なし・レビューに答え済みになるまで `steward` スキルに従って
    面倒を見る。main へのマージは人が判断する。
@@ -113,4 +116,5 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 
 - フックのルールを足すときは、**先に `test_guard_tools.py` にケースを足す**。
 - コマンド文字列に `.env` が現れるだけでブロックされる。ファイルは `Write` ツールで書く。
+- `.mcp.json`（開発時の MCP）にサーバを足すときは、先に `docs/mcp.md` を読む。トークンの値は書かない。
 - `.claude/hooks/session-start.sh` は Claude Code on the web でだけ依存をインストールする。

@@ -10,7 +10,16 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'dist/**', 'build/**', 'coverage/**', '.venv/**', '.terraform/**'],
+    ignores: [
+      'node_modules/**',
+      'dist/**',
+      'build/**',
+      'coverage/**',
+      '.venv/**',
+      '.terraform/**',
+      // 生成物。整形や自動修正が入ると、CI の差分検査（check:api-types）が落ちる。
+      'web/src/types/generated.ts',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
