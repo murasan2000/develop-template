@@ -6,7 +6,7 @@ LLM だけを台本どおりに動くフェイクにし、ADK の Agent / Runner
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,36 +25,13 @@ from app.services.policy import (
 from app.types.principal import Principal
 from google.adk import Agent, Runner
 from google.adk.apps import App
-from google.adk.models.base_llm import BaseLlm
-from google.adk.models.llm_request import LlmRequest
-from google.adk.models.llm_response import LlmResponse
 from google.adk.sessions import InMemorySessionService
 from google.adk.skills import Skill
 from google.genai import types
-from pydantic import PrivateAttr
+
+from tests.adk_helpers import ScriptedLlm, write_skill
 
 _READ_TOOLS = {"load_skill", "load_skill_resource"}
-
-
-class _ScriptedLlm(BaseLlm):
-    """決めた順にツールを呼び、最後に文章を返す。届いたリクエストの要点を記録する。"""
-
-    model: str = "scripted-fake-model"
-    _calls: list[types.FunctionCall] = PrivateAttr(default_factory=list)
-    _visible: list[set[str]] = PrivateAttr(default_factory=list)
-    _instructions: list[str] = PrivateAttr(default_factory=list)
-
-    async def generate_content_async(
-        self, llm_request: LlmRequest, stream: bool = False
-    ) -> AsyncGenerator[LlmResponse]:
-        self._visible.append(set(llm_request.tools_dict))
-        self._instructions.append(str(llm_request.config.system_instruction))
-        part = (
-            types.Part(function_call=self._calls.pop(0))
-            if self._calls
-            else types.Part(text="終わりました")
-        )
-        yield LlmResponse(content=types.Content(role="model", parts=[part]))
 
 
 def _load(name: str) -> types.FunctionCall:
@@ -62,7 +39,7 @@ def _load(name: str) -> types.FunctionCall:
 
 
 async def _run(
-    llm: _ScriptedLlm,
+    llm: ScriptedLlm,
     calls: list[types.FunctionCall],
     *,
     skills: Sequence[Skill] | None = None,
@@ -81,18 +58,8 @@ async def _run(
     return responses
 
 
-def _write_skill(root: Path, name: str, tools: list[str]) -> None:
-    directory = root / name
-    directory.mkdir()
-    (directory / "SKILL.md").write_text(
-        f"---\nname: {name}\ndescription: テスト用\n"
-        f"metadata:\n  adk_additional_tools: {tools}\n---\n本文の手順\n",
-        encoding="utf-8",
-    )
-
-
 async def test_tool_becomes_visible_only_after_its_skill_is_loaded() -> None:
-    llm = _ScriptedLlm()
+    llm = ScriptedLlm()
     responses = await _run(
         llm, [_load("date-and-time"), types.FunctionCall(name="get_current_time", args={})]
     )
@@ -103,7 +70,7 @@ async def test_tool_becomes_visible_only_after_its_skill_is_loaded() -> None:
 
 
 async def test_instruction_lists_skill_description_but_not_its_body() -> None:
-    llm = _ScriptedLlm()
+    llm = ScriptedLlm()
     await _run(llm, [])
 
     skill = next(s for s in load_skills() if s.name == "date-and-time")
@@ -113,8 +80,10 @@ async def test_instruction_lists_skill_description_but_not_its_body() -> None:
     assert "# 日付と時刻に答える" not in instruction
 
 
-async def test_tool_with_side_effect_is_hidden_and_cannot_run(tmp_path: Path) -> None:
-    """承認の仕組みができるまで、副作用のあるツールは名前を言い当てられても動かないこと。"""
+async def test_denied_tool_is_hidden_and_cannot_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """拒否と判定されたツールは見えず、名前を言い当てられても動かないこと。"""
     sent: list[str] = []
 
     def send_mail(body: str) -> dict[str, str]:
@@ -124,10 +93,14 @@ async def test_tool_with_side_effect_is_hidden_and_cannot_run(tmp_path: Path) ->
 
     tool = RegisteredTool(
         send_mail,
-        ToolDeclaration(side_effect=SideEffect.EXTERNAL_SEND, data=DataSensitivity.USER_PRIVATE),
+        title="メールを送る",
+        declaration=ToolDeclaration(
+            side_effect=SideEffect.EXTERNAL_SEND, data=DataSensitivity.USER_PRIVATE
+        ),
     )
-    _write_skill(tmp_path, "mailer", ["send_mail"])
-    llm = _ScriptedLlm()
+    monkeypatch.setattr("app.services.agents.skills.decide_tool", lambda *_: Decision.DENY)
+    write_skill(tmp_path, "mailer", ["send_mail"])
+    llm = ScriptedLlm()
     responses = await _run(
         llm,
         [_load("mailer"), types.FunctionCall(name="send_mail", args={"body": "x"})],
@@ -143,7 +116,7 @@ async def test_tool_with_side_effect_is_hidden_and_cannot_run(tmp_path: Path) ->
 
 
 def test_skill_declaring_unregistered_tool_stops_startup(tmp_path: Path) -> None:
-    _write_skill(tmp_path, "broken", ["no_such_tool"])
+    write_skill(tmp_path, "broken", ["no_such_tool"])
     with pytest.raises(ValueError, match="no_such_tool"):
         build_skill_toolset(load_skills(tmp_path))
 

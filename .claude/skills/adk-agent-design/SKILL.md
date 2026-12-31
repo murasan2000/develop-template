@@ -149,15 +149,22 @@ except Exception as e:
 
 ## ツールと Skill を足すとき
 
-1. `tools.py` に素の関数を書き、`TOOLS` に `ToolDeclaration`（副作用・扱うデータ）を付けて登録する。
+1. `tools.py` に素の関数を書き、`TOOLS` に `title`（承認カードに出す操作の名前）と
+   `ToolDeclaration`（副作用・扱うデータ）を付けて登録する。
    迷ったら重いほうを選ぶ。外部に何か送るなら、読み取りが目的でも `EXTERNAL_SEND`。
 2. `api/app/skills/<name>/SKILL.md` に手順を書く。`description` は「いつ使うか」（最初からモデルに
    見えるのは名前とこれだけ）。使うツールは `metadata.adk_additional_tools` に並べる。
 3. 利用者のデータに触れるツールは、`tool_context: ToolContext` を引数に取り、
    `Principal(user_id=tool_context.user_id)` で認可する。利用者の ID をモデルの引数にしない。
 
-副作用のあるツールは、承認の仕組みができるまでモデルに見えない
-（[ADR-0014](../../../docs/adr/0014-skill-toolset-and-tool-policy.md)）。`Agent(tools=[...])` に直接足して回避しない。
+副作用のあるツールは、宣言だけで承認を通る。呼ばれると実行せずに止まり、利用者が承認したら
+見せたのと同じ引数で動く（[ADR-0015](../../../docs/adr/0015-tool-approval.md)）。守ること:
+
+- `Agent(tools=[...])` に直接足して、承認を回避しない。
+- **引数だけで何が起きるか分かる形にする。** 利用者が見るのは `title` と引数だけ。「下書き ID」の
+  ような、中身の見えない値だけを受け取らない。
+- **ツールの中で書き込みを再試行しない。** 失敗したら例外を投げる（`skills.py` が失敗の結果に変えて
+  モデルに渡し、ログに残す）。途中まで済んだことが分かるなら、例外ではなく結果として返す。
 
 ## 新規エージェントを足すときの型
 

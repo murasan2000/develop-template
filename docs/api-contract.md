@@ -11,17 +11,18 @@ HTTP の型は API（Pydantic）の OpenAPI から web 用に生成し、ずれ�
 
 ベースパスは `/api`。開発時は Vite が `:5173/api` を `:8000` にプロキシする。
 
-| メソッド | パス                               | 概要                                        |
-| -------- | ---------------------------------- | ------------------------------------------- |
-| `GET`    | `/api/health`                      | ヘルスチェック（DB 接続とモデル名を返す）   |
-| `GET`    | `/api/conversations`               | 会話一覧（`updated_at` 降順）               |
-| `POST`   | `/api/conversations`               | 会話を新規作成                              |
-| `GET`    | `/api/conversations/{id}`          | 会話 1 件＋メッセージ全件                   |
-| `DELETE` | `/api/conversations/{id}`          | 会話を削除（メッセージも cascade で削除）   |
-| `POST`   | `/api/conversations/{id}/messages` | ユーザー発言を送り、応答を SSE でストリーム |
-| `POST`   | `/api/files`                       | ファイルを 1 件アップロード（multipart）    |
-| `GET`    | `/api/files/{id}/content`          | ファイル本体をダウンロード                  |
-| `DELETE` | `/api/files/{id}`                  | 未添付ファイルを削除（添付済みは 409）      |
+| メソッド | パス                                | 概要                                          |
+| -------- | ----------------------------------- | --------------------------------------------- |
+| `GET`    | `/api/health`                       | ヘルスチェック（DB 接続とモデル名を返す）     |
+| `GET`    | `/api/conversations`                | 会話一覧（`updated_at` 降順）                 |
+| `POST`   | `/api/conversations`                | 会話を新規作成                                |
+| `GET`    | `/api/conversations/{id}`           | 会話 1 件＋メッセージ全件                     |
+| `DELETE` | `/api/conversations/{id}`           | 会話を削除（メッセージも cascade で削除）     |
+| `POST`   | `/api/conversations/{id}/messages`  | ユーザー発言を送り、応答を SSE でストリーム   |
+| `POST`   | `/api/conversations/{id}/approvals` | 承認待ちの操作に答え、続きを SSE でストリーム |
+| `POST`   | `/api/files`                        | ファイルを 1 件アップロード（multipart）      |
+| `GET`    | `/api/files/{id}/content`           | ファイル本体をダウンロード                    |
+| `DELETE` | `/api/files/{id}`                   | 未添付ファイルを削除（添付済みは 409）        |
 
 ## スキーマ
 
@@ -58,6 +59,16 @@ type Message = {
   content: string;
   created_at: string;
   attachments: FileMeta[]; // 添付が無ければ空配列（null / undefined にはしない）
+  approvals: Approval[]; // 無ければ空配列。assistant の発言にだけ付く
+};
+
+// エージェントが実行の前に承認を求めた操作 1 件。
+type Approval = {
+  id: string; // UUID
+  title: string; // 操作の名前（例: "メールを送る"）。モデルではなくツールの登録側が決める
+  arguments: Record<string, string>; // 実際に渡される引数。省かれた既定値も含む表示用の文字列
+  status: "pending" | "approved" | "rejected" | "expired";
+  created_at: string;
 };
 
 type ConversationDetail = {
@@ -88,6 +99,12 @@ type SendMessageRequest = {
   content: string; // attachment_ids が空でないときに限り空文字を許す
   attachment_ids?: string[]; // 省略時は [] として扱う
 };
+
+// POST /api/conversations/{id}/approvals
+type DecideApprovalsRequest = {
+  // 1 つの発言の承認待ち（pending）すべてに、1 回で答える
+  decisions: { approval_id: string; approved: boolean }[];
+};
 ```
 
 ## SSE（`POST /api/conversations/{id}/messages`）
@@ -117,6 +134,20 @@ type DoneEvent = Message & { title: string };
   添付が付くことは現時点では無いため `done` の `attachments` は常に `[]` だが、
   `Message` の形を role で分岐させるとクライアント側の分岐が増えて壊れやすくなるので
   省略しない。
+
+### 承認が要る操作
+
+副作用のあるツールをエージェントが使おうとすると、実行せずに返答を終え、`done` の
+`approvals` に `pending` の操作が入る（文章が無く、`content` が空のこともある）。イベントの
+種類は増えない。
+
+- 答えは `POST /api/conversations/{id}/approvals` で送る。応答は同じ SSE で、**`user` は流れず**、
+  `delta` から始まる。続きの返答は新しい assistant の発言になり、そこでまた承認を求めることもある。
+- `approved` は「承認された」ことを表し、操作の成功は表さない。結果は続きの返答で伝える。
+- 答えずに次の発言を送ると、会話の `pending` は `expired` になる。途中で切断・失敗した応答の
+  承認の要求も、はじめから `expired` で残る。
+- 一度答えたもの・`expired` は変えられない（409）。続きが `error` になっても、同じ承認は
+  やり直せない（二重に実行しないため）。`message` は再送を勧めず、操作の結果を確かめるよう促す。
 
 ### `error` イベントの中身
 
@@ -186,6 +217,14 @@ FastAPI 既定の `{"detail": "..."}` 形式。存在しない会話は 404。
 | 400        | `content` が空かつ `attachment_ids` も空                       |
 | 400        | 添付の件数上限超過 / 添付の合計サイズ上限超過                  |
 
+`POST /api/conversations/{id}/approvals`（ストリーム開始前に検証する）:
+
+| ステータス | 条件                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| 404        | 会話が存在しない / その会話に無い `approval_id` が含まれる                                     |
+| 409        | `pending` でないものが含まれる                                                                 |
+| 400        | `decisions` が空 / 重複がある / 複数の発言にまたがる / 同じ発言に答えていない `pending` が残る |
+
 ## エージェント層の契約（`app/services/agents/`）
 
 バックエンドはエージェントの内部構造を知らず、以下だけを使う。
@@ -208,12 +247,34 @@ runtime.stream_reply(
     user_id: str,
     text: str,
     attachments: Sequence[AgentAttachment] = (),   # 既定値つきで追加
-) -> AsyncIterator[str]
+) -> AsyncIterator[str | ApprovalRequest]
+runtime.resume(
+    conversation_id: str,
+    user_id: str,
+    decisions: Sequence[ApprovalDecision],
+) -> AsyncIterator[str | ApprovalRequest]
 runtime.model_name: str
 await runtime.aclose() -> None
 ```
 
-- `stream_reply` は応答の増分テキストだけを yield する（SSE の `delta` にそのまま載る）。
+- `stream_reply` は応答の増分テキスト（SSE の `delta` にそのまま載る）と、承認の要求を yield する。
+  承認の要求が出たら、その操作は実行されていない。`resume` に答えを渡すと続きが動く。
+
+```python
+@dataclass(frozen=True)
+class ApprovalRequest:
+    call_id: str               # `resume` で返す ID。画面には出さない
+    title: str
+    arguments: dict[str, str]  # 表示用の文字列
+
+@dataclass(frozen=True)
+class ApprovalDecision:
+    call_id: str
+    approved: bool
+```
+
+- **承認が要るかはエージェント層がポリシーで決め、誰が何を承認したかは API 層が記録する。**
+  API 層は、`pending` を確定できたときにだけ `resume` を呼ぶ。
 - `attachments` はマルチモーダル入力。**バイト列の実体を API 層が `FileStorage` から
   読み出して渡す**（エージェント層はストレージの存在を知らない）。
 

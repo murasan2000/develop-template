@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Sequence
 from typing import Protocol, runtime_checkable
 
+from app.types.approvals import ApprovalDecision, ApprovalRequest
 from app.types.attachments import AgentAttachment
 
 
@@ -33,12 +34,21 @@ class ChatAgentRuntime(Protocol):
         user_id: str,
         text: str,
         attachments: Sequence[AgentAttachment] = (),
-    ) -> AsyncIterator[str]:
-        """応答の増分テキストだけを yield する。例外はそのまま送出してよい。
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        """応答の増分テキストと、承認の要求を yield する。例外はそのまま送出してよい。
 
         `attachments` はそのターンで新たに添付されたファイルのみを渡す
         （ADK の `SessionService` が送信済みパートをセッション内に保持する
         ため、以降のターンで同じファイルを送り直す必要はない）。
+        """
+        ...
+
+    def resume(
+        self, conversation_id: str, user_id: str, decisions: Sequence[ApprovalDecision]
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        """承認の答えを渡し、止まっていた操作の続きを動かす。
+
+        同じ答えを 2 回渡したときの扱いは決めない。呼び出し元が 1 回だけ呼ぶこと。
         """
         ...
 

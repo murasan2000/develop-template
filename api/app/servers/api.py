@@ -8,7 +8,7 @@ from __future__ import annotations
 import importlib
 import logging
 import uuid
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
@@ -28,6 +28,7 @@ from app.services import files as files_service
 from app.services.db import (
     FileRecord,
     Message,
+    ToolApproval,
     create_engine,
     create_session_factory,
     init_models,
@@ -36,9 +37,11 @@ from app.services.db import (
 from app.services.storage import LocalFileStorage
 from app.types.agent_runtime import ChatAgentRuntime
 from app.types.api import (
+    ApprovalOut,
     ConversationDetail,
     ConversationOut,
     CreateConversationRequest,
+    DecideApprovalsRequest,
     DoneEventPayload,
     ErrorEventPayload,
     FileOut,
@@ -46,6 +49,7 @@ from app.types.api import (
     MessageOut,
     SendMessageRequest,
 )
+from app.types.approvals import ApprovalDecision, ApprovalRequest
 from app.types.attachments import AgentAttachment
 from app.types.file_storage import FileStorage
 from app.types.principal import Principal
@@ -411,6 +415,10 @@ async def _persist_assistant_reply(
     conversation_id: uuid.UUID,
     content: str,
     new_title: str | None,
+    approvals: Sequence[ApprovalRequest],
+    *,
+    turn: int,
+    interrupted: bool = False,
 ) -> tuple[Message, str]:
     """assistant メッセージを保存し、会話の `updated_at`/タイトルを更新する。
 
@@ -419,8 +427,26 @@ async def _persist_assistant_reply(
     1 つしか通らない）なので、呼び出しは合計で高々 1 回になる。
     """
     async with session_factory() as session:
+        # 応答の間に別の画面から次の発言が届いていたら、承認待ちにしない。発言の側の取り消しは、
+        # まだ保存されていない要求には届かないため、ここでも見る。
+        await chat_service.lock_conversation(session, conversation_id)
+        superseded = await chat_service.count_user_messages(session, conversation_id) != turn
         assistant_message = await chat_service.add_message(
-            session, conversation_id, "assistant", content
+            session,
+            conversation_id,
+            "assistant",
+            content,
+            approvals=[
+                ToolApproval(
+                    call_id=a.call_id,
+                    title=a.title,
+                    arguments=a.arguments,
+                    # 途中で切れた応答の承認待ちは、取り消し扱いで残す。利用者は止めたつもりで
+                    # 次の発言に進んでいることがあり、後から実行できると意図とずれるため。
+                    status="expired" if interrupted or superseded else "pending",
+                )
+                for a in approvals
+            ],
         )
         conv = await chat_service.get_conversation(session, principal, conversation_id)
         final_title = new_title or chat_service.DEFAULT_CONVERSATION_TITLE
@@ -429,6 +455,132 @@ async def _persist_assistant_reply(
             final_title = conv.title
         await session.commit()
     return assistant_message, final_title
+
+
+async def _stream_agent_reply(
+    session_factory: async_sessionmaker[AsyncSession],
+    principal: Principal,
+    conversation_id: uuid.UUID,
+    outputs: AsyncIterator[str | ApprovalRequest],
+    *,
+    turn: int,
+    user_message: MessageOut | None = None,
+    new_title: str | None = None,
+) -> AsyncIterator[str]:
+    """エージェントの出力を SSE に直し、どの終わり方でも届いた分を保存する。
+
+    新しい発言への応答と、承認の答えを受けた続きの両方で使う（後者は `user_message` が無い）。
+    """
+    if user_message is not None:
+        yield format_sse("user", user_message.model_dump(mode="json"))
+
+    collected = ""
+    approvals: list[ApprovalRequest] = []
+    try:
+        async for output in outputs:
+            if isinstance(output, ApprovalRequest):
+                approvals.append(output)
+                continue
+            collected += output
+            yield format_sse("delta", {"text": output})
+    except (GeneratorExit, anyio.get_cancelled_exc_class()):
+        # クライアントの切断（停止ボタン / タブを閉じる等）。Starlette は
+        # クライアント切断を検知すると、このジェネレータに対して
+        # `aclose()` を呼ぶ（内部的には現在の中断点へ `GeneratorExit` を
+        # 送り込む）。切断の検知経路によっては、内部的に進行中のタスクが
+        # キャンセルされたことで `CancelledError`（anyio 経由。asyncio
+        # バックエンドでは `asyncio.CancelledError`）が飛んでくることも
+        # あり、どちらも `BaseException` 派生のため上の `except Exception`
+        # では捕まらない。
+        #
+        # また、ここで `yield` すると
+        # `RuntimeError: async generator ignored GeneratorExit` になる
+        # ため、SSE イベントは送らず保存のみ行う（クライアントは既に
+        # 見ていないので送っても意味がない）。
+        #
+        # この時点で外側のタスクは（原因が何であれ）キャンセル状態に
+        # 向かっており、素朴に `await` すると DB 書き込みの途中で
+        # 即座に `CancelledError` が再送出され、保存が完了しない。
+        # `anyio.CancelScope(shield=True)` で一時的にキャンセルを
+        # 遮蔽し、部分応答の保存だけは確実に完了させる。
+        if collected or approvals:
+            with anyio.CancelScope(shield=True):
+                await _persist_assistant_reply(
+                    session_factory,
+                    principal,
+                    conversation_id,
+                    collected,
+                    new_title,
+                    approvals,
+                    turn=turn,
+                    interrupted=True,
+                )
+        raise
+    except Exception as exc:  # エージェント側の例外を error イベントへ変換する（契約どおり）
+        # 履歴が欠けないよう、部分的にでも受け取れたテキストは保存する。
+        if collected or approvals:
+            await _persist_assistant_reply(
+                session_factory,
+                principal,
+                conversation_id,
+                collected,
+                new_title,
+                approvals,
+                turn=turn,
+                interrupted=True,
+            )
+        # プロバイダの生ペイロード（Gemini の 503 の JSON 文字列等）を
+        # そのまま画面に流すのはテンプレートとして不適切なので、必ず
+        # 定型文に変換する。原因調査に要る詳細（例外の型・元の文字列）は
+        # 捨てずにここでログへ残す（プロンプト全文・応答全文は出さない）。
+        logger.warning(
+            "agent invocation failed: conversation_id=%s exc_type=%s detail=%s",
+            conversation_id,
+            type(exc).__name__,
+            exc,
+        )
+        error_code, error_message = to_user_facing_error(exc, after_approval=user_message is None)
+        error_payload = ErrorEventPayload(message=error_message, code=error_code)
+        yield format_sse("error", error_payload.model_dump(mode="json"))
+        return
+
+    assistant_message, final_title = await _persist_assistant_reply(
+        session_factory,
+        principal,
+        conversation_id,
+        collected,
+        new_title,
+        approvals,
+        turn=turn,
+    )
+
+    payload = DoneEventPayload(
+        id=assistant_message.id,
+        conversation_id=assistant_message.conversation_id,
+        role="assistant",
+        content=assistant_message.content,
+        created_at=assistant_message.created_at,
+        title=final_title,
+        # 今回のスコープでは assistant メッセージに添付が付くことは無いが、
+        # `Message` と同じ形を保つため常に空配列を明示する（契約参照）。
+        attachments=[],
+        approvals=[ApprovalOut.model_validate(a) for a in assistant_message.approvals],
+    )
+    yield format_sse("done", payload.model_dump(mode="json"))
+
+
+def _sse_response(events: AsyncIterator[str]) -> StreamingResponse:
+    return StreamingResponse(
+        events,
+        media_type="text/event-stream",
+        headers={
+            # SSE はプロキシ（nginx 等）にバッファリングされると増分が届かない
+            # ことがあるため、明示的にバッファリング無効・keep-alive を指示する。
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @router.post("/conversations/{conversation_id}/messages")
@@ -492,6 +644,10 @@ async def send_message(
                     status_code=400, detail="添付ファイルの合計サイズが上限を超えています"
                 )
 
+        await chat_service.lock_conversation(session, conversation_id)
+        # 答えずに次の発言をしたら、前の承認待ちは取り消す。
+        await chat_service.expire_pending_approvals(session, conversation_id)
+
         should_retitle = chat_service.is_default_title(conversation.title)
         # 添付はメッセージ作成のコンストラクタ引数として渡す
         # （`add_message` のコメント参照。後から代入すると AsyncSession で
@@ -499,6 +655,7 @@ async def send_message(
         user_message = await chat_service.add_message(
             session, conversation_id, "user", content_text, attachments=attachment_records
         )
+        turn = await chat_service.count_user_messages(session, conversation_id)
         await session.commit()
         user_message_out = MessageOut.model_validate(user_message)
 
@@ -523,91 +680,90 @@ async def send_message(
         for record in attachment_records
     ]
 
-    async def event_stream() -> AsyncIterator[str]:
-        yield format_sse("user", user_message_out.model_dump(mode="json"))
+    async def reply() -> AsyncIterator[str | ApprovalRequest]:
+        await runtime.ensure_session(str(conversation_id), user_id)
+        async for output in runtime.stream_reply(
+            str(conversation_id), user_id, content_text, attachments=agent_attachments
+        ):
+            yield output
 
-        collected = ""
-        try:
-            await runtime.ensure_session(str(conversation_id), user_id)
-            async for delta in runtime.stream_reply(
-                str(conversation_id), user_id, content_text, attachments=agent_attachments
-            ):
-                collected += delta
-                yield format_sse("delta", {"text": delta})
-        except (GeneratorExit, anyio.get_cancelled_exc_class()):
-            # クライアントの切断（停止ボタン / タブを閉じる等）。Starlette は
-            # クライアント切断を検知すると、このジェネレータに対して
-            # `aclose()` を呼ぶ（内部的には現在の中断点へ `GeneratorExit` を
-            # 送り込む）。切断の検知経路によっては、内部的に進行中のタスクが
-            # キャンセルされたことで `CancelledError`（anyio 経由。asyncio
-            # バックエンドでは `asyncio.CancelledError`）が飛んでくることも
-            # あり、どちらも `BaseException` 派生のため上の `except Exception`
-            # では捕まらない。
-            #
-            # また、ここで `yield` すると
-            # `RuntimeError: async generator ignored GeneratorExit` になる
-            # ため、SSE イベントは送らず保存のみ行う（クライアントは既に
-            # 見ていないので送っても意味がない）。
-            #
-            # この時点で外側のタスクは（原因が何であれ）キャンセル状態に
-            # 向かっており、素朴に `await` すると DB 書き込みの途中で
-            # 即座に `CancelledError` が再送出され、保存が完了しない。
-            # `anyio.CancelScope(shield=True)` で一時的にキャンセルを
-            # 遮蔽し、部分応答の保存だけは確実に完了させる。
-            if collected:
-                with anyio.CancelScope(shield=True):
-                    await _persist_assistant_reply(
-                        session_factory, principal, conversation_id, collected, new_title
-                    )
-            raise
-        except Exception as exc:  # エージェント側の例外を error イベントへ変換する（契約どおり）
-            # 履歴が欠けないよう、部分的にでも受け取れたテキストは保存する。
-            if collected:
-                await _persist_assistant_reply(
-                    session_factory, principal, conversation_id, collected, new_title
-                )
-            # プロバイダの生ペイロード（Gemini の 503 の JSON 文字列等）を
-            # そのまま画面に流すのはテンプレートとして不適切なので、必ず
-            # 定型文に変換する。原因調査に要る詳細（例外の型・元の文字列）は
-            # 捨てずにここでログへ残す（プロンプト全文・応答全文は出さない）。
-            logger.warning(
-                "agent invocation failed: conversation_id=%s exc_type=%s detail=%s",
-                conversation_id,
-                type(exc).__name__,
-                exc,
+    return _sse_response(
+        _stream_agent_reply(
+            session_factory,
+            principal,
+            conversation_id,
+            reply(),
+            turn=turn,
+            user_message=user_message_out,
+            new_title=new_title,
+        )
+    )
+
+
+@router.post("/conversations/{conversation_id}/approvals")
+async def decide_approvals(
+    conversation_id: uuid.UUID,
+    body: DecideApprovalsRequest,
+    request: Request,
+    principal: PrincipalDep,
+) -> StreamingResponse:
+    """承認待ちの操作に答え、続きの応答を SSE でストリームする。
+
+    答えを DB で確定させてから、エージェントを動かす。順序が逆だと、同じ答えが 2 回届いたときに
+    操作が 2 回動き得る。確定した後に失敗したら操作は動かないままになるが、二重に動くより安全。
+    """
+    state = get_app_state(request)
+    decisions = {decision.approval_id: decision.approved for decision in body.decisions}
+    if not decisions:
+        raise HTTPException(status_code=400, detail="decisions が必要です")
+    if len(decisions) != len(body.decisions):
+        raise HTTPException(status_code=400, detail="decisions に重複があります")
+
+    async with state.session_factory() as session:
+        if await chat_service.get_conversation(session, principal, conversation_id) is None:
+            raise HTTPException(status_code=404, detail="conversation not found")
+        approvals = {
+            approval.id: approval
+            for approval in await chat_service.list_approvals(session, principal, conversation_id)
+        }
+        if not decisions.keys() <= approvals.keys():
+            raise HTTPException(status_code=404, detail="approval not found")
+        if any(approvals[key].status != "pending" for key in decisions):
+            raise HTTPException(
+                status_code=409, detail="この操作は既に回答済みか、取り消されています"
             )
-            error_code, error_message = to_user_facing_error(exc)
-            error_payload = ErrorEventPayload(message=error_message, code=error_code)
-            yield format_sse("error", error_payload.model_dump(mode="json"))
-            return
+        # エージェントは 1 回の応答で求めた操作の答えを、まとめて受け取って続きを動かす。
+        message_ids = {approvals[key].message_id for key in decisions}
+        same_message = {
+            key
+            for key, approval in approvals.items()
+            if approval.message_id in message_ids and approval.status == "pending"
+        }
+        if len(message_ids) != 1 or decisions.keys() != same_message:
+            raise HTTPException(
+                status_code=400, detail="同じ発言の承認待ちすべてに、まとめて答えてください"
+            )
+        agent_decisions = [
+            ApprovalDecision(call_id=approvals[key].call_id, approved=approved)
+            for key, approved in decisions.items()
+        ]
+        if not await chat_service.decide_approvals(session, decisions):
+            # 上の確認の後に、別のリクエストが先に確定させた。
+            await session.rollback()
+            raise HTTPException(
+                status_code=409, detail="この操作は既に回答済みか、取り消されています"
+            )
+        turn = await chat_service.count_user_messages(session, conversation_id)
+        await session.commit()
 
-        assistant_message, final_title = await _persist_assistant_reply(
-            session_factory, principal, conversation_id, collected, new_title
+    return _sse_response(
+        _stream_agent_reply(
+            state.session_factory,
+            principal,
+            conversation_id,
+            state.runtime.resume(str(conversation_id), principal.user_id, agent_decisions),
+            turn=turn,
         )
-
-        payload = DoneEventPayload(
-            id=assistant_message.id,
-            conversation_id=assistant_message.conversation_id,
-            role="assistant",
-            content=assistant_message.content,
-            created_at=assistant_message.created_at,
-            title=final_title,
-            # 今回のスコープでは assistant メッセージに添付が付くことは無いが、
-            # `Message` と同じ形を保つため常に空配列を明示する（契約参照）。
-            attachments=[],
-        )
-        yield format_sse("done", payload.model_dump(mode="json"))
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            # SSE はプロキシ（nginx 等）にバッファリングされると増分が届かない
-            # ことがあるため、明示的にバッファリング無効・keep-alive を指示する。
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
     )
 
 

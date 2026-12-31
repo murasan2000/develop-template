@@ -29,3 +29,17 @@ export function formatFileSize(bytes: number): string {
   }
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unitIndex]}`;
 }
+
+/**
+ * 承認の前に見せる引数の値を、見た目と中身がずれない文字列にする。
+ *
+ * 引数はモデルが作る（外部の文書に影響されうる）。文字の並びを逆に見せる制御文字や
+ * 見えない文字が混ざると、実際と違う宛先を読んで承認させられるので、記号のまま見せる
+ * （絵文字に含まれるものも記号になるが、取りこぼさないことを優先する）。
+ */
+export function formatArgument(value: string): string {
+  return value.replace(
+    /(?!\r?\n|\t)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu,
+    (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`,
+  );
+}

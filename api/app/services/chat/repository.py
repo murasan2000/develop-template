@@ -16,12 +16,12 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.services.chat.titles import DEFAULT_CONVERSATION_TITLE
-from app.services.db.models import Conversation, FileRecord, Message
+from app.services.db.models import Conversation, FileRecord, Message, ToolApproval
 from app.types.principal import Principal
 
 
@@ -65,7 +65,7 @@ async def get_conversation_with_messages(
     """会話 1 件をメッセージ込みで取得する。
 
     `selectinload` で N+1 を避ける（`messages` は `created_at` 順に
-    並ぶようリレーション側で `order_by` 済み）。`Message.attachments` も
+    並ぶようリレーション側で `order_by` 済み）。`Message.attachments` / `approvals` も
     合わせて先読みする——**入れ忘れると非同期セッションでは lazy load が
     例外になる**（`AsyncSession` はリクエスト外で暗黙のクエリを発行できない）
     ため、`messages` を辿るときは必ずセットで指定する。
@@ -73,7 +73,11 @@ async def get_conversation_with_messages(
     stmt = (
         select(Conversation)
         .where(Conversation.id == conversation_id, Conversation.owner_id == principal.user_id)
-        .options(selectinload(Conversation.messages).selectinload(Message.attachments))
+        .options(
+            selectinload(Conversation.messages).options(
+                selectinload(Message.attachments), selectinload(Message.approvals)
+            )
+        )
     )
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
@@ -121,6 +125,24 @@ async def collect_attachment_storage_keys(
     return list(result.scalars().all())
 
 
+async def lock_conversation(session: AsyncSession, conversation_id: uuid.UUID) -> None:
+    """会話の行をコミットまで押さえ、同じ会話への発言と応答の保存を順番に行わせる。
+
+    SQLite には行ロックが無く、この指定は無視される（書き込み自体が 1 つずつになる）。
+    """
+    await session.execute(
+        select(Conversation.id).where(Conversation.id == conversation_id).with_for_update()
+    )
+
+
+async def count_user_messages(session: AsyncSession, conversation_id: uuid.UUID) -> int:
+    """利用者の発言の数。応答の間に、次の発言が入ったかどうかを見分けるために使う。"""
+    stmt = select(func.count()).where(
+        Message.conversation_id == conversation_id, Message.role == "user"
+    )
+    return (await session.execute(stmt)).scalar_one()
+
+
 async def add_message(
     session: AsyncSession,
     conversation_id: uuid.UUID,
@@ -128,13 +150,14 @@ async def add_message(
     content: str,
     *,
     attachments: Sequence[FileRecord] | None = None,
+    approvals: Sequence[ToolApproval] | None = None,
 ) -> Message:
     """メッセージを 1 件追加する。
 
     ここでは所有者を確かめない。呼び出し元が先に `get_conversation` で本人の会話だと
     確かめておくこと（応答の保存はストリームの終わりに行うため、確認は開始前に済んでいる）。
 
-    `attachments` は**必ずコンストラクタ引数として**（後から
+    `attachments` / `approvals` は**必ずコンストラクタ引数として**（後から
     `message.attachments = ...` を代入するのではなく）渡す。理由:
     `AsyncSession` はまだ一度もロードしていない関連コレクションを、後から
     上書き代入すると「以前の内容との差分を取るために現在の子集合を読む」
@@ -150,6 +173,7 @@ async def add_message(
         role=role,
         content=content,
         attachments=list(attachments) if attachments else [],
+        approvals=list(approvals) if approvals else [],
     )
     session.add(message)
     await session.flush()

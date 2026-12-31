@@ -25,6 +25,9 @@ FilePurpose = Literal["uploads", "generated"]
 # `model_unavailable`（設定不備）は再送しても無駄、`internal` はそれ以外。
 ErrorCode = Literal["model_overloaded", "rate_limited", "model_unavailable", "internal"]
 
+# `approved` は「利用者が承認した」までを表す。操作が成功したかは続きの返答で伝える。
+ApprovalStatus = Literal["pending", "approved", "rejected", "expired"]
+
 
 def _ensure_utc(value: datetime) -> datetime:
     """naive な datetime は UTC とみなし、常に tz-aware な UTC に揃える。
@@ -86,6 +89,23 @@ class FileOut(BaseModel):
         return f"/api/files/{self.id}/content"
 
 
+class ApprovalOut(BaseModel):
+    """エージェントが実行の前に承認を求めた操作 1 件。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    arguments: dict[str, str]
+    status: ApprovalStatus
+    created_at: datetime
+
+    @field_validator("created_at", mode="after")
+    @classmethod
+    def _normalize_timezone(cls, value: datetime) -> datetime:
+        return _ensure_utc(value)
+
+
 class MessageOut(BaseModel):
     """メッセージ 1 件のレスポンス表現。"""
 
@@ -102,6 +122,7 @@ class MessageOut(BaseModel):
     created_at: datetime
     # 添付が無ければ空配列（null/undefined にはしない。契約の要点）。
     attachments: list[FileOut] = Field(default_factory=list)
+    approvals: list[ApprovalOut] = Field(default_factory=list)
 
     @field_validator("created_at", mode="after")
     @classmethod
@@ -146,6 +167,17 @@ class SendMessageRequest(BaseModel):
     attachment_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class ApprovalDecisionIn(BaseModel):
+    approval_id: uuid.UUID
+    approved: bool
+
+
+class DecideApprovalsRequest(BaseModel):
+    """承認待ちの操作への答え。1 つの発言の承認待ちすべてに、1 回で答える。"""
+
+    decisions: list[ApprovalDecisionIn]
+
+
 class DoneEventPayload(BaseModel):
     """SSE `done` イベントの data。確定した assistant メッセージ＋更新後タイトル。
 
@@ -162,6 +194,7 @@ class DoneEventPayload(BaseModel):
     created_at: datetime
     title: str
     attachments: list[FileOut] = Field(default_factory=list)
+    approvals: list[ApprovalOut] = Field(default_factory=list)
 
     @field_validator("created_at", mode="after")
     @classmethod

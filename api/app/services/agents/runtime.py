@@ -26,11 +26,15 @@ from google.adk import Runner
 # 問題ないため、型チェックのみ抑止する（ADK 側のスタブ整備待ち）。
 from google.adk.agents.run_config import RunConfig, StreamingMode  # type: ignore[attr-defined]
 from google.adk.apps import App
+from google.adk.events.event import Event
+from google.adk.flows.llm_flows.functions import REQUEST_CONFIRMATION_FUNCTION_CALL_NAME
 from google.adk.sessions import BaseSessionService, DatabaseSessionService, InMemorySessionService
 from google.genai import types
 
 from app.services.agents.attachments import AgentAttachment, build_user_parts
 from app.services.agents.chat import build_chat_agent
+from app.services.agents.tools import TOOLS, RegisteredTool
+from app.types.approvals import ApprovalDecision, ApprovalRequest
 
 # ADK セッションの `app_name` は、アプリインスタンスの識別子であって
 # ユーザーごとに変える値ではない。会話（ユーザーとの 1 スレッド）と
@@ -113,11 +117,13 @@ class ChatAgentRuntime:
         session_service: BaseSessionService,
         app_name: str,
         model: str,
+        tools: Sequence[RegisteredTool] = TOOLS,
     ) -> None:
         self._runner = runner
         self._session_service = session_service
         self._app_name = app_name
         self.model_name = model
+        self._tools = {tool.name: tool for tool in tools}
 
     async def ensure_session(self, conversation_id: str, user_id: str) -> None:
         """ADK セッションが無ければ作る（冪等）。
@@ -145,8 +151,8 @@ class ChatAgentRuntime:
         user_id: str,
         text: str,
         attachments: Sequence[AgentAttachment] = (),
-    ) -> AsyncIterator[str]:
-        """ユーザー発言に対する応答を、増分テキストだけ yield する。
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        """ユーザー発言に対する応答の増分テキストと、承認の要求を yield する。
 
         `attachments` はそのターンにだけ渡せばよい（毎ターン送り直す必要はない）。
         ADK の `SessionService` は `run_async` に渡した `new_message` をイベントと
@@ -156,6 +162,54 @@ class ChatAgentRuntime:
         リクエストサイズとコストが線形に膨らんでしまう。入口側（API 層）で
         添付の件数・サイズに上限を設けることで、蓄積そのものの影響を緩和する
         方針を取っている（セッション側の剪定はこのテンプレートでは行わない）。
+        """
+        message = types.Content(role="user", parts=build_user_parts(text, attachments))
+        async for output in self._run(conversation_id, user_id, message):
+            yield output
+
+    async def resume(
+        self, conversation_id: str, user_id: str, decisions: Sequence[ApprovalDecision]
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        """承認の答えを渡し、止まっていた操作の続きを動かす。
+
+        ADK は、答えの ID をセッションの履歴にある呼び出しと突き合わせ、利用者に見せたのと同じ
+        引数で実行する。ここから引数は渡さない（見せたものと違う引数で動く余地を作らない）。
+        """
+        parts = [
+            types.Part(
+                function_response=types.FunctionResponse(
+                    id=decision.call_id,
+                    name=REQUEST_CONFIRMATION_FUNCTION_CALL_NAME,
+                    response={"confirmed": decision.approved},
+                )
+            )
+            for decision in decisions
+        ]
+        message = types.Content(role="user", parts=parts)
+        async for output in self._run(conversation_id, user_id, message):
+            yield output
+
+    def _approval_requests(self, event: Event) -> list[ApprovalRequest]:
+        """ADK の確認のイベントを、アプリの型に直す。"""
+        requests = []
+        for call in event.get_function_calls():
+            if call.name != REQUEST_CONFIRMATION_FUNCTION_CALL_NAME or call.id is None:
+                continue
+            original = (call.args or {})["originalFunctionCall"]
+            tool = self._tools[original["name"]]
+            requests.append(
+                ApprovalRequest(
+                    call_id=call.id,
+                    title=tool.title,
+                    arguments=tool.display_arguments(original.get("args") or {}),
+                )
+            )
+        return requests
+
+    async def _run(
+        self, conversation_id: str, user_id: str, new_message: types.Content
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        """ADK を 1 回動かし、イベント列をテキストと承認の要求に直す。
 
         StreamingMode.SSE では、部分テキスト（`partial=True`）を積み重ねた
         「これまでの全文」が最終イベント（`partial` が立っていないイベント）
@@ -200,7 +254,6 @@ class ChatAgentRuntime:
             ためのものではなく、常に何らかの形で例外を送出し直す
             （`raise ... from exc`）ための変換であることに注意。
         """
-        new_message = types.Content(role="user", parts=build_user_parts(text, attachments))
         run_config = RunConfig(streaming_mode=StreamingMode.SSE)
 
         yielded_any = False
@@ -229,6 +282,11 @@ class ChatAgentRuntime:
                             yielded_any = True
                             yield part.text
                     continue
+
+                for request in self._approval_requests(event):
+                    # 文章が無くても、承認を求めて止まったのは正常な終わり方。
+                    yielded_any = True
+                    yield request
 
                 # ここに来るのは `partial=False` のイベント（最終応答、または
                 # ツール呼び出しなどテキストを伴わない制御イベント）。

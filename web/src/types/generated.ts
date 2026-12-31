@@ -167,10 +167,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversation_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Approvals
+         * @description 承認待ちの操作に答え、続きの応答を SSE でストリームする。
+         *
+         *     答えを DB で確定させてから、エージェントを動かす。順序が逆だと、同じ答えが 2 回届いたときに
+         *     操作が 2 回動き得る。確定した後に失敗したら操作は動かないままになるが、二重に動くより安全。
+         */
+        post: operations["decide_approvals_api_conversations__conversation_id__approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApprovalDecisionIn */
+        ApprovalDecisionIn: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /** Approved */
+            approved: boolean;
+        };
+        /**
+         * ApprovalOut
+         * @description エージェントが実行の前に承認を求めた操作 1 件。
+         */
+        ApprovalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Arguments */
+            arguments: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "expired";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** Body_upload_file_api_files_post */
         Body_upload_file_api_files_post: {
             /** File */
@@ -215,6 +275,14 @@ export interface components {
         CreateConversationRequest: {
             /** Title */
             title?: string | null;
+        };
+        /**
+         * DecideApprovalsRequest
+         * @description 承認待ちの操作への答え。1 つの発言の承認待ちすべてに、1 回で答える。
+         */
+        DecideApprovalsRequest: {
+            /** Decisions */
+            decisions: components["schemas"]["ApprovalDecisionIn"][];
         };
         /**
          * FileOut
@@ -305,6 +373,8 @@ export interface components {
             created_at: string;
             /** Attachments */
             attachments: components["schemas"]["FileOut"][];
+            /** Approvals */
+            approvals: components["schemas"]["ApprovalOut"][];
         };
         /**
          * SendMessageRequest
@@ -581,6 +651,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SendMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_approvals_api_conversations__conversation_id__approvals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideApprovalsRequest"];
             };
         };
         responses: {

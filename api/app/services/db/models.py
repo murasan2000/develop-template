@@ -89,6 +89,38 @@ class Message(Base):
         cascade="all, delete-orphan",
         order_by="FileRecord.created_at",
     )
+    approvals: Mapped[list[ToolApproval]] = relationship(
+        back_populates="message",
+        cascade="all, delete-orphan",
+        order_by="ToolApproval.created_at",
+    )
+
+
+class ToolApproval(Base):
+    """エージェントが承認を求めた操作と、利用者の答えの記録。
+
+    ADK のセッションにも同じ要求が残るが、あちらはエージェントの作業記憶なので、画面の表示と
+    「誰が何を承認したか」の正はこちらに置く（ADR-0003 と同じ分け方）。
+    """
+
+    __tablename__ = "tool_approvals"
+    __table_args__ = (sa.Index("ix_tool_approvals_message_id", "message_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, sa.ForeignKey("messages.id", ondelete="CASCADE"), nullable=False
+    )
+    # エージェント層が続きを動かすための ID。API には出さない。
+    call_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    title: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    arguments: Mapped[dict[str, str]] = mapped_column(sa.JSON, nullable=False)
+    status: Mapped[str] = mapped_column(sa.Text, nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+
+    message: Mapped[Message] = relationship(back_populates="approvals")
 
 
 class FileRecord(Base):
