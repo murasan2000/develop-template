@@ -1,8 +1,8 @@
 # ADR-0010: 開発時のエージェントの運用モデル（Skill 中心・クラウドで無人・検証と自動化）
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
-- 改訂する ADR: [ADR-0001](0001-dev-environment.md)（実行場所の使い分け）、
+- 改訂した ADR: [ADR-0001](0001-dev-environment.md)（実行場所の使い分け）、
   [ADR-0007](0007-guardrails.md)（auto mode の前提）
 
 ## Context

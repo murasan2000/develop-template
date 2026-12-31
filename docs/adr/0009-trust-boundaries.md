@@ -1,6 +1,6 @@
 # ADR-0009: エージェントの信頼の境界と、基盤とアプリの守りの分担
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context

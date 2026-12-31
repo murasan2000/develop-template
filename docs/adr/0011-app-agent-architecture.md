@@ -1,6 +1,6 @@
 # ADR-0011: アプリのエージェントを「Skill + ツール + ポリシー + 実行環境」で組み立てる
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context
