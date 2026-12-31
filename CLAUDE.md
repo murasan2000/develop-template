@@ -111,4 +111,5 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 
 - フックのルールを足すときは、**先に `test_guard_tools.py` にケースを足す**。
 - コマンド文字列に `.env` が現れるだけでブロックされる。ファイルは `Write` ツールで書く。
+- `.mcp.json`（開発時の MCP）にサーバを足すときは、先に `docs/mcp.md` を読む。トークンの値は書かない。
 - `.claude/hooks/session-start.sh` は Claude Code on the web でだけ依存をインストールする。
