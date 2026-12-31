@@ -24,8 +24,10 @@ description: 定期メンテ（不要コードの削除・文書のずれの修�
    マージされずに閉じられた PR の提案は、断られたものとして繰り返さない。
 
    ```bash
-   gh api -X GET repos/{owner}/{repo}/pulls -f state=all -f per_page=100 \
-     --jq '.[] | select(.title | contains("定期メンテ")) | [.number, .state, .merged_at, .title] | @tsv'
+   for page in 1 2 3; do    # 新しい順に 300 本ぶん
+     gh api -X GET repos/{owner}/{repo}/pulls -f state=all -f per_page=100 -f page=$page \
+       --jq '.[] | select(.title | contains("定期メンテ")) | [.number, .state, .merged_at, .title] | @tsv'
+   done
    ```
 
 3. **挙動を変えない**。途中で見つけた不具合や改善案は直さず、報告に書く。
@@ -146,6 +148,9 @@ Dependabot はエコシステムごとに 1 本の PR にまとめている（`.
 2. PR ごとに判定する。
    - **CI が緑**: メジャー更新（0.x はマイナーも）のリリースノートで、このリポジトリが使っている
      機能に破壊的変更が無いかを見る。問題が無ければ「マージしてよい」と報告する。
+   - **CI が動かしていない更新は、緑でも「未検証」と報告する**。Docker のイメージ（ビルドも起動も
+     CI に無い）と、`claude.yml` だけが使う action が当たる。マイナー更新でもリリースノートを見て、
+     人が確かめること（例: `docker compose up --build`）を添える。
    - **CI が赤**: ログで原因の更新を特定する。main でも同じジョブが落ちるなら PR のせいではない
      （`audit` は新しい脆弱性の公開だけで落ちる）。CI が古い `ci.yml` で動いたままなら、
      main を取り込めば直る可能性がある、と報告する。
