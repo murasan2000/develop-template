@@ -18,6 +18,7 @@ PostgreSQL のチャットアプリ）を置いてある。新しいアプリは
 | 開発環境            | `.devcontainer/`（compose で dev + db。Claude を egress 制限下で隔離）                                                  |
 | Lint / フォーマット | `ruff.toml` / `eslint.config.mjs` / `.prettierrc.json` / `.yamllint.yaml` / `.editorconfig` / `.pre-commit-config.yaml` |
 | Claude Code 設定    | `CLAUDE.md` / `.claude/`（エージェント・スキル・権限・フック）                                                          |
+| MCP のひな形        | `.mcp.json`（空。足し方は [docs/mcp.md](docs/mcp.md)）                                                                  |
 
 ### サンプルアプリの構成
 
@@ -53,6 +54,7 @@ docker compose up --build
 | [docs/PRODUCT.md](docs/PRODUCT.md) / [DESIGN.md](docs/DESIGN.md) / [SECURITY.md](docs/SECURITY.md) | 今の方針（プロダクト原則・設計原則・脅威モデル）             |
 | [docs/api-contract.md](docs/api-contract.md)                                                       | web / api / エージェント層の間の契約（3 層に跨る変更の起点） |
 | [.devcontainer/README.md](.devcontainer/README.md)                                                 | 開発コンテナのルール・バージョン指定・編集方法               |
+| [docs/mcp.md](docs/mcp.md)                                                                         | 開発時の Claude Code に MCP サーバを足す手順と注意点         |
 
 CI は `.github/workflows/ci.yml`（lint / 型 / テスト / 依存の脆弱性検査）。CD は今後追加する。
 

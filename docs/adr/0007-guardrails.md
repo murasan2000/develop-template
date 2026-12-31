@@ -29,6 +29,9 @@ Claude に毎回確認を求めると、作業が進まずトークンも無駄�
 - `ask` は毎回確認が出る。プロンプトで「今後は確認しない」を選んでも `settings.local.json` の
   allow に保存されるだけで、project 側の `ask` は上書きできない。煩わしい項目は
   `settings.json` から外して調整する。
+- `enableAllProjectMcpServers` は**書かない**（既定のまま = 対話セッションではサーバごとに確認する）。
+  `.mcp.json` に後から足されたサーバが確認なしでつながるのを防ぐため。確認の出ない実行場所も
+  あるので、詳細は [docs/mcp.md](../mcp.md)。
 
 ### PreToolUse フック（`.claude/hooks/guard-tools.py`）
 
