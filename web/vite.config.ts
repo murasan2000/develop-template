@@ -5,11 +5,19 @@ import react from '@vitejs/plugin-react';
 // バックエンドに届く必要があるため、プロキシ先を環境変数で切り替えられるようにする。
 const proxyTarget = process.env.VITE_PROXY_TARGET ?? 'http://localhost:8000';
 
+// 開発時も「モデルの出力に紛れた外部画像を読み込まない」多層防御を効かせる。
+// script-src / connect-src まで絞ると React Refresh のインライン script や HMR の
+// WebSocket を壊すので、開発サーバでは img-src だけにとどめる（全体は nginx.conf）。
+const devHeaders = {
+  'Content-Security-Policy': "img-src 'self' data: blob:",
+};
+
 export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
     port: 5173,
+    headers: devHeaders,
     proxy: {
       '/api': {
         target: proxyTarget,
@@ -25,5 +33,8 @@ export default defineConfig({
         },
       },
     },
+  },
+  preview: {
+    headers: devHeaders,
   },
 });

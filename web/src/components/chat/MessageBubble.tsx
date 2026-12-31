@@ -4,6 +4,7 @@ import type { DisplayMessage } from '../../hooks/useChat';
 import { isPendingMessage } from '../../hooks/useChat';
 import { formatTime } from '../../utils/format';
 import { AttachmentChip } from './AttachmentChip';
+import { assistantMarkdownComponents } from './markdownComponents';
 import './MessageBubble.css';
 
 type MessageBubbleProps = {
@@ -44,7 +45,9 @@ export function MessageBubble({ message }: MessageBubbleProps) {
               <p className="message__text">{message.content}</p>
             ) : (
               <div className="message__markdown">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={assistantMarkdownComponents}>
+                  {message.content}
+                </ReactMarkdown>
               </div>
             )}
             {isStreaming && <span className="message__cursor" aria-hidden="true" />}
