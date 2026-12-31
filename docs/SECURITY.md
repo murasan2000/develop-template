@@ -46,6 +46,8 @@
 
 ### アプリ
 
+- エージェントのツールは宣言（副作用・扱うデータ）付きで登録し、利用者ごとにポリシーで絞って見せる。
+  Skill のスクリプトは実行させない（[ADR-0014](adr/0014-skill-toolset-and-tool-policy.md)）
 - LLM の生エラーを画面に出さない（[ADR-0005](adr/0005-llm-error-translation.md)）
 - アップロード: サイズ上限、MIME の許可リスト、ファイル名のサニタイズ、UUID のディレクトリ
 - 会話・ファイルは所有者で絞り、他人のものは 404 にする（[ADR-0013](adr/0013-principal-and-ownership.md)）
@@ -62,7 +64,7 @@
 | 認証が無い（`get_principal` が固定値を返す）           | 到達できる人は全員が同じ利用者として扱われ、全会話・全ファイルを読める | 個人用途・ローカルでのみ使う。公開前に、派生プロジェクトの認証方式で `api/app/servers/auth.py` の `get_principal` を差し替える（[ADR-0013](adr/0013-principal-and-ownership.md)） |
 | アップロードのサイズ上限は本文を受け取り終えてから効く | 認証を足しても、未認証の巨大な送信でディスクを埋められる               | 公開前に、前段のプロキシか ASGI ミドルウェアで本文のサイズを制限する                                                                                                              |
 | エージェントのローカル実行は API のプロセス内で動く    | 乗っ取られたツールが API と同じ権限を持つ                              | 個人用途では許容。本番はクラウドの実行基盤へ（[ADR-0011](adr/0011-app-agent-architecture.md)）                                                                                    |
-| ポリシー層・承認の仕組みが無い                         | 副作用のあるツールを足すと、承認なしに実行される                       | 副作用のあるツールを足す前に作る（[ADR-0011](adr/0011-app-agent-architecture.md)）                                                                                                |
+| 承認の仕組みが無い                                     | 副作用のあるツールは、登録してもモデルに見せない（安全側）ので使えない | 承認を実装する（murasan2000/develop-template#15、[ADR-0014](adr/0014-skill-toolset-and-tool-policy.md)）                                                                          |
 | `opentelemetry-api` の既知の脆弱性 2 件を CI で除外    | —                                                                      | google-adk の更新待ち（`.github/workflows/ci.yml` に理由）                                                                                                                        |
 
 ## レビューで見ること

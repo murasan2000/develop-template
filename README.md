@@ -67,6 +67,8 @@ api/                     FastAPI バックエンド
   app/services/db/       SQLAlchemy の engine / session / モデル
   app/services/chat/     会話・メッセージの永続化
   app/services/agents/   Google ADK エージェント
+  app/services/policy/   ツールの宣言と可否の判定
+  app/skills/            アプリのエージェントの Skill（手順と使うツール）
   tests/                 pytest（ネットワーク・LLM 非依存）
 web/                     React + TypeScript + Vite フロントエンド
   src/components/        表示に専念するコンポーネント

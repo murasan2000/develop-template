@@ -16,6 +16,8 @@ api/   FastAPI（Python 3.13 / uv）
   app/config.py           設定（環境変数を読む唯一の場所）
   app/services/db|chat|files|storage/   永続化・ファイル置き場
   app/services/agents/    AI エージェント（Google ADK）
+  app/services/policy/    ツールの宣言と可否の判定
+  app/skills/<name>/SKILL.md  アプリのエージェントの Skill
   app/types/  app/utils/  型 / 純粋関数
   tests/                  pytest（LLM・ネットワーク非依存）
 web/   React + TypeScript + Vite
@@ -68,7 +70,8 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
    → [ADR-0004](docs/adr/0004-sse-streaming.md)
 4. **ADK エージェントは `adk-agent-design` スキルに従う**（1 エージェント 1 モジュール、
    Runner 組み立ては `runtime.py` だけ、instruction は `prompts.py`、`retry_config` 必須、
-   例外を握りつぶさない、`partial=True` だけを流す）。
+   例外を握りつぶさない、`partial=True` だけを流す）。ツールは宣言を付けて `TOOLS` に登録し、
+   Skill 経由でだけ渡す。→ [ADR-0014](docs/adr/0014-skill-toolset-and-tool-policy.md)
 5. **LLM の生エラーを画面に出さない**。エージェント層は `code` 付き例外を投げ、API 層が
    `app/utils/errors.py` で文言に変換する。→ [ADR-0005](docs/adr/0005-llm-error-translation.md)
 6. **フロントは「フック = 状態、コンポーネント = 表示」**。状態管理・UI ライブラリは入れない。

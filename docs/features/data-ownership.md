@@ -1,6 +1,6 @@
 # 自分の会話とファイルだけを見られるようにする
 
-- 状態: in-progress
+- 状態: done
 - Issue: murasan2000/develop-template#16
 - 計画: —（api 層だけの変更）
 - 契約の変更: あり（`docs/api-contract.md` の「所有者による絞り込み」）
