@@ -33,7 +33,12 @@ _MESSAGES: dict[ErrorCode, str] = {
 # あるため、クラス名も同じ集合と突き合わせる。
 _MODEL_OVERLOADED_CODES = frozenset({"UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED", "SERVERERROR"})
 _RATE_LIMITED_CODES = frozenset({"RESOURCE_EXHAUSTED", "429", "TOO_MANY_REQUESTS"})
-_MODEL_UNAVAILABLE_CODES = frozenset({"NOT_FOUND", "PERMISSION_DENIED", "INVALID_ARGUMENT"})
+# "MISSING_CREDENTIALS" はエージェント層（`runtime.py`）が API キー等の未設定を
+# 検出したときに付ける値。プロバイダの文言の突き合わせはエージェント層に閉じ、
+# ここでは code だけを見る。
+_MODEL_UNAVAILABLE_CODES = frozenset(
+    {"NOT_FOUND", "PERMISSION_DENIED", "INVALID_ARGUMENT", "MISSING_CREDENTIALS"}
+)
 
 
 def _classify(raw_code: str | None, exc_type_name: str) -> ErrorCode:

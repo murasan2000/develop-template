@@ -32,6 +32,8 @@ class _CodedError(Exception):
         ("NOT_FOUND", "model_unavailable"),
         ("PERMISSION_DENIED", "model_unavailable"),
         ("INVALID_ARGUMENT", "model_unavailable"),
+        # エージェント層が API キー未設定などを検出したときの code。
+        ("MISSING_CREDENTIALS", "model_unavailable"),
         ("SOME_UNKNOWN_CODE", "internal"),
     ],
 )
@@ -71,3 +73,17 @@ def test_to_user_facing_error_messages_are_distinct_per_code() -> None:
     codes = ["UNAVAILABLE", "RESOURCE_EXHAUSTED", "NOT_FOUND", "totally-unknown"]
     messages = {to_user_facing_error(_CodedError(code, "x"))[1] for code in codes}
     assert len(messages) == 4
+
+
+def test_to_user_facing_error_does_not_suggest_resend_for_bare_value_error() -> None:
+    # 回帰: API キー未設定時、genai は素の ValueError を投げる。エージェント層が
+    # code を付けずにクラス名のまま渡すと internal（「時間を置いて再送」）に落ちる。
+    # 文言での判定は errors.py に持ち込まない方針なので、ここでは code 付きの
+    # 例外だけが model_unavailable になることを確かめる。
+    raw = ValueError("No API key was provided. Please pass a valid API key.")
+    assert to_user_facing_error(raw)[0] == "internal"
+
+    code, message = to_user_facing_error(_CodedError("MISSING_CREDENTIALS", str(raw)))
+    assert code == "model_unavailable"
+    assert "APIキー" in message
+    assert "No API key" not in message

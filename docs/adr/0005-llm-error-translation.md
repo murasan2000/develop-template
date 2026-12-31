@@ -27,6 +27,10 @@ ADK 側の詳細と検証済み API は `.claude/skills/adk-agent-design/SKILL.m
 ## Consequences
 
 - 新しい種類の失敗を扱うときは、`errors.py` の分類とテストを足す。
+- プロバイダが専用の型や status を持たない失敗（例: API キー未設定で google-genai が投げる
+  素の `ValueError`）は、**エージェント層（`runtime.py`）が文言で検出して `code` を付ける**
+  （API キー等の未設定は `MISSING_CREDENTIALS` → `model_unavailable`）。プロバイダ固有の
+  文言を知るのはエージェント層だけにし、`errors.py` は `code` とクラス名しか見ない。
 
 ## Alternatives
 
