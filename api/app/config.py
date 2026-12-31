@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     # カンマ区切りの文字列で受け取り、list[str] に変換して CORS ミドルウェアへ渡す。
     cors_origins: str = "http://localhost:5173"
 
-    # 認証を持たないテンプレートなので、ADK セッションの所有者は固定値にする。
-    # 認証を足すときは、ここをログインユーザー ID に差し替える。
+    # 認証を持たないテンプレートなので、会話・ファイル・ADK セッションの所有者は固定値にする。
+    # 認証を足すときは、この値ではなく `app/servers/auth.py` の `get_principal` を差し替える。
     default_user_id: str = "local-user"
 
     log_level: str = "INFO"

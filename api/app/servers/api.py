@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
+from app.servers.auth import PrincipalDep
 from app.servers.state import AppState, get_app_state
 from app.services import chat as chat_service
 from app.services import files as files_service
@@ -47,6 +48,7 @@ from app.types.api import (
 )
 from app.types.attachments import AgentAttachment
 from app.types.file_storage import FileStorage
+from app.types.principal import Principal
 from app.utils.errors import to_user_facing_error
 from app.utils.files import (
     build_storage_key,
@@ -209,22 +211,26 @@ async def get_health(request: Request) -> HealthResponse:
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
-async def list_conversations(session: SessionDep) -> list[ConversationOut]:
-    conversations = await chat_service.list_conversations(session)
+async def list_conversations(session: SessionDep, principal: PrincipalDep) -> list[ConversationOut]:
+    conversations = await chat_service.list_conversations(session, principal)
     return [ConversationOut.model_validate(c) for c in conversations]
 
 
 @router.post("/conversations", response_model=ConversationOut, status_code=201)
 async def create_conversation(
-    body: CreateConversationRequest, session: SessionDep
+    body: CreateConversationRequest, session: SessionDep, principal: PrincipalDep
 ) -> ConversationOut:
-    conversation = await chat_service.create_conversation(session, body.title)
+    conversation = await chat_service.create_conversation(session, principal, body.title)
     return ConversationOut.model_validate(conversation)
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
-async def get_conversation(conversation_id: uuid.UUID, session: SessionDep) -> ConversationDetail:
-    conversation = await chat_service.get_conversation_with_messages(session, conversation_id)
+async def get_conversation(
+    conversation_id: uuid.UUID, session: SessionDep, principal: PrincipalDep
+) -> ConversationDetail:
+    conversation = await chat_service.get_conversation_with_messages(
+        session, principal, conversation_id
+    )
     if conversation is None:
         raise HTTPException(status_code=404, detail="conversation not found")
     return ConversationDetail(
@@ -234,7 +240,9 @@ async def get_conversation(conversation_id: uuid.UUID, session: SessionDep) -> C
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
-async def delete_conversation(conversation_id: uuid.UUID, request: Request) -> None:
+async def delete_conversation(
+    conversation_id: uuid.UUID, request: Request, principal: PrincipalDep
+) -> None:
     """会話を削除する。メッセージ・添付のメタデータは DB cascade で消える。
 
     添付ファイルの**実体**は ORM cascade の対象外（`storage/` 上のファイル）
@@ -246,8 +254,10 @@ async def delete_conversation(conversation_id: uuid.UUID, request: Request) -> N
     """
     state = get_app_state(request)
     async with state.session_factory() as session:
-        storage_keys = await chat_service.collect_attachment_storage_keys(session, conversation_id)
-        deleted = await chat_service.delete_conversation(session, conversation_id)
+        storage_keys = await chat_service.collect_attachment_storage_keys(
+            session, principal, conversation_id
+        )
+        deleted = await chat_service.delete_conversation(session, principal, conversation_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="conversation not found")
         await session.commit()
@@ -278,6 +288,7 @@ _UPLOAD_READ_CHUNK_BYTES = 1024 * 1024
 @router.post("/files", response_model=FileOut, status_code=201)
 async def upload_file(
     request: Request,
+    principal: PrincipalDep,
     file: Annotated[UploadFile, File()],
 ) -> FileOut:
     """ファイルを 1 件アップロードする。
@@ -320,6 +331,7 @@ async def upload_file(
         async with state.session_factory() as session:
             record = await files_service.create_file_record(
                 session,
+                principal,
                 file_id=file_id,
                 purpose="uploads",
                 filename=sanitized_name,
@@ -341,7 +353,7 @@ async def upload_file(
 
 @router.get("/files/{file_id}/content")
 async def download_file(
-    file_id: uuid.UUID, session: SessionDep, request: Request
+    file_id: uuid.UUID, session: SessionDep, request: Request, principal: PrincipalDep
 ) -> StreamingResponse:
     """ファイル本体をダウンロードする。
 
@@ -350,7 +362,7 @@ async def download_file(
     無視するため、画像プレビューへの埋め込みは影響を受けない）。
     """
     state = get_app_state(request)
-    record = await files_service.get_file_record(session, file_id)
+    record = await files_service.get_file_record(session, principal, file_id)
     if record is None:
         raise HTTPException(status_code=404, detail="file not found")
 
@@ -364,20 +376,24 @@ async def download_file(
         "Content-Disposition": content_disposition_header(record.filename),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, max-age=3600",
+        # ブラウザに残すと、同じブラウザで利用者が切り替わったときや削除した後に、
+        # 所有者の確認を通らずに表示されてしまう。毎回 API に確かめさせる。
+        "Cache-Control": "private, no-store",
     }
     return StreamingResponse(stream, media_type=record.mime_type, headers=headers)
 
 
 @router.delete("/files/{file_id}", status_code=204)
-async def delete_file(file_id: uuid.UUID, session: SessionDep, request: Request) -> None:
+async def delete_file(
+    file_id: uuid.UUID, session: SessionDep, request: Request, principal: PrincipalDep
+) -> None:
     """未添付のファイルを削除する。既にメッセージへ添付済みなら 409。
 
     1 ファイルは 1 メッセージにしか属せない設計（D9 参照）なので、添付済み
     ファイルの削除を許すと、そのメッセージの履歴が指すファイルが失われる。
     """
     state = get_app_state(request)
-    record = await files_service.get_file_record(session, file_id)
+    record = await files_service.get_file_record(session, principal, file_id)
     if record is None:
         raise HTTPException(status_code=404, detail="file not found")
     if record.message_id is not None:
@@ -391,6 +407,7 @@ async def delete_file(file_id: uuid.UUID, session: SessionDep, request: Request)
 
 async def _persist_assistant_reply(
     session_factory: async_sessionmaker[AsyncSession],
+    principal: Principal,
     conversation_id: uuid.UUID,
     content: str,
     new_title: str | None,
@@ -405,7 +422,7 @@ async def _persist_assistant_reply(
         assistant_message = await chat_service.add_message(
             session, conversation_id, "assistant", content
         )
-        conv = await chat_service.get_conversation(session, conversation_id)
+        conv = await chat_service.get_conversation(session, principal, conversation_id)
         final_title = new_title or chat_service.DEFAULT_CONVERSATION_TITLE
         if conv is not None:
             await chat_service.touch_conversation(session, conv, new_title=new_title)
@@ -419,6 +436,7 @@ async def send_message(
     conversation_id: uuid.UUID,
     body: SendMessageRequest,
     request: Request,
+    principal: PrincipalDep,
 ) -> StreamingResponse:
     """ユーザー発言を保存し、エージェントの応答を SSE でストリームする。
 
@@ -430,7 +448,7 @@ async def send_message(
     session_factory = state.session_factory
     settings = state.settings
     runtime = state.runtime
-    user_id = state.settings.default_user_id
+    user_id = principal.user_id
 
     content_text = body.content
     attachment_ids = body.attachment_ids
@@ -448,13 +466,13 @@ async def send_message(
     # 404/409/400 を通常の JSON エラーとして返せるのは、まだ SSE を開始
     # していないため。
     async with session_factory() as session:
-        conversation = await chat_service.get_conversation(session, conversation_id)
+        conversation = await chat_service.get_conversation(session, principal, conversation_id)
         if conversation is None:
             raise HTTPException(status_code=404, detail="conversation not found")
 
         attachment_records: list[FileRecord] = []
         if attachment_ids:
-            found = await files_service.get_files_by_ids(session, attachment_ids)
+            found = await files_service.get_files_by_ids(session, principal, attachment_ids)
             found_by_id = {record.id: record for record in found}
             missing_ids = [str(i) for i in attachment_ids if i not in found_by_id]
             if missing_ids:
@@ -539,14 +557,14 @@ async def send_message(
             if collected:
                 with anyio.CancelScope(shield=True):
                     await _persist_assistant_reply(
-                        session_factory, conversation_id, collected, new_title
+                        session_factory, principal, conversation_id, collected, new_title
                     )
             raise
         except Exception as exc:  # エージェント側の例外を error イベントへ変換する（契約どおり）
             # 履歴が欠けないよう、部分的にでも受け取れたテキストは保存する。
             if collected:
                 await _persist_assistant_reply(
-                    session_factory, conversation_id, collected, new_title
+                    session_factory, principal, conversation_id, collected, new_title
                 )
             # プロバイダの生ペイロード（Gemini の 503 の JSON 文字列等）を
             # そのまま画面に流すのはテンプレートとして不適切なので、必ず
@@ -564,7 +582,7 @@ async def send_message(
             return
 
         assistant_message, final_title = await _persist_assistant_reply(
-            session_factory, conversation_id, collected, new_title
+            session_factory, principal, conversation_id, collected, new_title
         )
 
         payload = DoneEventPayload(

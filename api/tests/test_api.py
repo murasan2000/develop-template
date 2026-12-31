@@ -10,6 +10,7 @@ from app.servers.api import send_message
 from app.servers.state import AppState
 from app.services.chat.titles import DEFAULT_CONVERSATION_TITLE
 from app.types.api import SendMessageRequest
+from app.types.principal import Principal
 from httpx import AsyncClient
 
 from tests.conftest import make_client
@@ -202,6 +203,7 @@ async def test_client_disconnect_mid_stream_saves_partial_reply(tmp_path: Path) 
             uuid.UUID(conversation_id),
             SendMessageRequest(content="こんにちは"),
             _StubRequest(state),  # type: ignore[arg-type]
+            Principal(user_id=state.settings.default_user_id),
         )
         body_iterator = response.body_iterator
 

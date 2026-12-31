@@ -38,8 +38,14 @@ class Conversation(Base):
     """会話（チャットスレッド）。"""
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        # 一覧は「所有者で絞って updated_at 順に並べる」ため、この順の複合インデックスにする。
+        sa.Index("ix_conversations_owner_id_updated_at", "owner_id", "updated_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    # 既定値を持たせない。渡し忘れを「誰かの所有物」として保存せず、エラーにするため。
+    owner_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
     title: Mapped[str] = mapped_column(sa.Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, default=_utcnow
@@ -93,6 +99,9 @@ class FileRecord(Base):
     作成するため、アップロード時点では会話がまだ存在しないことがある。また
     ファイル置き場はチャットに従属しない汎用資源として設計しており、紐付けは
     メッセージ経由でのみ行う。
+
+    `owner_id` を会話から辿らずに自分で持つのも同じ理由（未添付のファイルには
+    辿る先の会話が無く、所有者を判定できない）。
     """
 
     __tablename__ = "files"
@@ -103,6 +112,7 @@ class FileRecord(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
     purpose: Mapped[str] = mapped_column(sa.Text, nullable=False)
     filename: Mapped[str] = mapped_column(sa.Text, nullable=False)
     mime_type: Mapped[str] = mapped_column(sa.Text, nullable=False)
