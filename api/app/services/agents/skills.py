@@ -37,7 +37,14 @@ _SKILL_READ_TOOLS = frozenset({"load_skill", "load_skill_resource"})
 
 def load_skills(skills_dir: Path = SKILLS_DIR) -> list[Skill]:
     """Skill をすべて読み込む。壊れた Skill は飛ばさず、例外で起動を止める。"""
-    return [load_skill_from_dir(path.parent) for path in sorted(skills_dir.glob("*/SKILL.md"))]
+    # `SKILL.md` のあるディレクトリだけを拾うと、置き忘れや名前の誤りに気づけない。
+    # 全ディレクトリを読ませて失敗させる（`skills_dir` が無いときは iterdir が例外を投げる）。
+    directories = sorted(
+        path
+        for path in skills_dir.iterdir()
+        if path.is_dir() and not path.name.startswith((".", "_"))
+    )
+    return [load_skill_from_dir(directory) for directory in directories]
 
 
 def _validate_skill_tools(skills: Sequence[Skill], tools: Sequence[RegisteredTool]) -> None:

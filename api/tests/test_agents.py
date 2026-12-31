@@ -488,7 +488,7 @@ def test_get_current_time_returns_ok_status_and_iso8601_string() -> None:
 async def test_get_current_time_is_deterministic_in_shape(_i: int) -> None:
     """複数回呼んでも常に同じキー構成を返すこと（外部ネットワークに出ないことの傍証）。"""
     result = get_current_time()
-    assert set(result.keys()) == {"status", "iso8601"}
+    assert set(result.keys()) == {"status", "iso8601", "japan_iso8601", "japan_weekday"}
 
 
 class _RaisingRunner(_FakeRunner):

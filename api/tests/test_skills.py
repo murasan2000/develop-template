@@ -7,13 +7,14 @@ LLM だけを台本どおりに動くフェイクにし、ADK の Agent / Runner
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.services.agents import create_chat_runtime
 from app.services.agents.skills import build_skill_toolset, load_skills
-from app.services.agents.tools import TOOLS, RegisteredTool
+from app.services.agents.tools import TOOLS, RegisteredTool, get_current_time
 from app.services.policy import (
     DataSensitivity,
     Decision,
@@ -145,6 +146,23 @@ def test_skill_declaring_unregistered_tool_stops_startup(tmp_path: Path) -> None
     _write_skill(tmp_path, "broken", ["no_such_tool"])
     with pytest.raises(ValueError, match="no_such_tool"):
         build_skill_toolset(load_skills(tmp_path))
+
+
+def test_misplaced_skill_file_stops_startup(tmp_path: Path) -> None:
+    """Skill の置き忘れや置き場所の誤りが、黙って無視されないこと。"""
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(FileNotFoundError):
+        load_skills(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        load_skills(tmp_path / "missing")
+
+
+def test_current_time_weekday_matches_japan_date() -> None:
+    result = get_current_time()
+    japan = datetime.fromisoformat(result["japan_iso8601"])
+    assert japan == datetime.fromisoformat(result["iso8601"])
+    assert japan.utcoffset() == timedelta(hours=9)
+    assert result["japan_weekday"] == "月火水木金土日"[japan.weekday()] + "曜日"
 
 
 @pytest.mark.parametrize(
