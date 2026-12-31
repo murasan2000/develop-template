@@ -38,6 +38,48 @@ from app.services.agents.chat import build_chat_agent
 # ADK の `session_id` として使う。
 _DEFAULT_APP_NAME = "chat_template"
 
+# 認証情報（API キー・ADC・Vertex の project）の設定ミスを表す `code`。
+# google-genai はこれらを専用の例外型や status ではなく素の `ValueError`（ADC が
+# 見つからないときは google-auth の `DefaultCredentialsError`）で投げてくるため、
+# そのままだと `code` がクラス名（"ValueError"）になり、API 層では「原因不明」と
+# 区別できない。プロバイダ固有の文言を知っているのはエージェント層だけなので、
+# 文字列の突き合わせはここに閉じ込め、API 層には機械可読な `code` だけを渡す
+# （ADR-0005）。`errors.py` はこの値を「設定ミス（再送しても直らない）」に分類する。
+MISSING_CREDENTIALS_CODE = "MISSING_CREDENTIALS"
+
+# google-genai の `BaseApiClient.__init__` が認証情報の不足で投げる `ValueError` の文言。
+_MISSING_CREDENTIALS_MESSAGES = (
+    "No API key was provided",
+    "Project or API key must be set",
+    "Could not resolve project using application default credentials",
+)
+
+
+def _is_missing_credentials(exc: BaseException) -> bool:
+    """例外の連鎖のどこかに、認証情報の設定ミスがあるかを判定する。
+
+    ADK はノードの失敗を `DynamicNodeFailError`（元の例外を `.error` に持つ）で
+    包んだり、`__cause__` / `__context__` で繋いだりすることがあるため、
+    最上位の例外だけでなく連鎖をたどって見る。
+    """
+    seen: set[int] = set()
+    pending: list[BaseException] = [exc]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if type(current).__name__ == "DefaultCredentialsError":
+            return True
+        if isinstance(current, ValueError) and any(
+            marker in str(current) for marker in _MISSING_CREDENTIALS_MESSAGES
+        ):
+            return True
+        for linked in (current.__cause__, current.__context__, getattr(current, "error", None)):
+            if isinstance(linked, BaseException):
+                pending.append(linked)
+    return False
+
 
 class AgentInvocationError(Exception):
     """エージェント呼び出しが最終的に失敗したことを表す例外。
@@ -211,7 +253,12 @@ class ChatAgentRuntime:
                 # 「リトライが尽きた末の無応答」とは別物として扱い、変換せず
                 # そのまま送出する。
                 raise
-            code = last_error_code or type(exc).__name__
+            if _is_missing_credentials(exc):
+                # 設定ミスは何度送っても直らない。エラーイベント側の code より
+                # 優先して、再送を勧めない分類に寄せる。
+                code = MISSING_CREDENTIALS_CODE
+            else:
+                code = last_error_code or type(exc).__name__
             message = last_error_message or str(exc)
             raise AgentInvocationError(code, message) from exc
 

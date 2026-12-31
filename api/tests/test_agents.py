@@ -489,3 +489,69 @@ async def test_get_current_time_is_deterministic_in_shape(_i: int) -> None:
     """複数回呼んでも常に同じキー構成を返すこと（外部ネットワークに出ないことの傍証）。"""
     result = get_current_time()
     assert set(result.keys()) == {"status", "iso8601"}
+
+
+class _RaisingRunner(_FakeRunner):
+    """`run_async` がテキストを出す前に例外を送出するフェイク。"""
+
+    def __init__(self, exc: BaseException) -> None:
+        super().__init__([])
+        self._exc = exc
+
+    async def run_async(self, **kwargs: Any) -> AsyncIterator[Any]:
+        self.received_kwargs = kwargs
+        raise self._exc
+        yield  # pragma: no cover  # 非同期ジェネレータにするため
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ValueError("No API key was provided. Please pass a valid API key."),
+        ValueError("Project or API key must be set when using the Vertex AI API."),
+        # ADK が元の例外を __cause__ で繋いで包む経路。
+        RuntimeError("Dynamic node chat_agent failed"),
+    ],
+)
+async def test_stream_reply_maps_missing_credentials_to_dedicated_code(
+    exc: BaseException,
+) -> None:
+    if isinstance(exc, RuntimeError):
+        exc.__cause__ = ValueError("No API key was provided.")
+    runtime = _build_runtime(_RaisingRunner(exc), _FakeSessionService())
+
+    with pytest.raises(AgentInvocationError) as exc_info:
+        async for _ in runtime.stream_reply("conv-1", "user-1", "hi"):
+            pass
+
+    assert exc_info.value.code == "MISSING_CREDENTIALS"
+
+
+async def test_stream_reply_keeps_class_name_for_unrelated_value_error() -> None:
+    runtime = _build_runtime(_RaisingRunner(ValueError("something else")), _FakeSessionService())
+
+    with pytest.raises(AgentInvocationError) as exc_info:
+        async for _ in runtime.stream_reply("conv-1", "user-1", "hi"):
+            pass
+
+    assert exc_info.value.code == "ValueError"
+
+
+async def test_real_runtime_without_api_key_raises_missing_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """実物の ADK + google-genai で、API キー無しの失敗が設定ミスの code になること。
+
+    genai はクライアント生成時（ネットワークに出る前）に失敗するので、LLM は呼ばれない。
+    """
+    for name in ("GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI"):
+        monkeypatch.delenv(name, raising=False)
+    runtime = await create_chat_runtime(database_url=None, model="gemini-2.5-flash")
+    try:
+        await runtime.ensure_session("conv-1", "user-1")
+        with pytest.raises(AgentInvocationError) as exc_info:
+            async for _ in runtime.stream_reply("conv-1", "user-1", "hi"):
+                pass
+        assert exc_info.value.code == "MISSING_CREDENTIALS"
+    finally:
+        await runtime.aclose()
