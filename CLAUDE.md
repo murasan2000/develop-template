@@ -101,7 +101,8 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 5. 上記の検証コマンドを通し、**`verify` スキルで画面から受け入れ条件を確かめる**。
    テストが通っただけでは「動いた」と報告しない。
 6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
-7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR。本文に `Closes #N`）。
+7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR）。本文に `Closes #N` を書き、
+   マージで Issue も閉じるようにする（Issue を完了させない PR だけ `Refs #N`）。
    PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
 8. PR を出したら、CI が緑・競合なし・レビューに答え済みになるまで `steward` スキルに従って
    面倒を見る。main へのマージは人が判断する。
