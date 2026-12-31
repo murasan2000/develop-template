@@ -28,7 +28,8 @@ PR を出すとき、その機能の状態と下の一覧を更新する。
 | [会話してストリーミングで返答を受け取る](chat.md)                          | done        | —                               | —                                    |
 | [ファイルを添付して会話する](file-attachments.md)                          | done        | murasan2000/develop-template#1  | [plan](../plans/file-attachments.md) |
 | [アシスタントの返答を外部へ漏らさずに表示する](safe-assistant-markdown.md) | done        | murasan2000/develop-template#9  | —                                    |
-| [API と画面の型のずれを自動で検出する](generated-api-types.md)             | in-progress | murasan2000/develop-template#17 | —                                    |
+| [自分の会話とファイルだけを見られるようにする](data-ownership.md)          | in-progress | murasan2000/develop-template#16 | —                                    |
+| [API と画面の型のずれを自動で検出する](generated-api-types.md)             | done        | murasan2000/develop-template#17 | —                                    |
 
 ## テンプレート
 

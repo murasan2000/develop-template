@@ -49,17 +49,18 @@ ADR は必要なときだけ読まれる。
 
 ## 一覧
 
-| No.                                    | タイトル                                                                     | Status          |
-| -------------------------------------- | ---------------------------------------------------------------------------- | --------------- |
-| [0001](0001-dev-environment.md)        | 開発環境は compose ベースの devcontainer で、Claude を隔離して動かす         | Amended by 0010 |
-| [0002](0002-three-layer-contract.md)   | web / api / agent の 3 層と、`api-contract.md` を唯一の契約にする            | Amended by 0012 |
-| [0003](0003-two-history-stores.md)     | 会話履歴を「アプリの表示用」と「ADK の作業記憶」の 2 系統で持つ              | Accepted        |
-| [0004](0004-sse-streaming.md)          | 応答は SSE でストリーミングし、失敗は `event: error` で返す                  | Accepted        |
-| [0005](0005-llm-error-translation.md)  | LLM の失敗は機械可読な code に分類し、API 層で文言に変換する                 | Accepted        |
-| [0006](0006-file-storage.md)           | ファイル実体は `FileStorage` 越しの置き場に、DB にはメタデータだけ           | Accepted        |
-| [0007](0007-guardrails.md)             | Claude のガードレールを permissions と PreToolUse フックの 2 段で組む        | Amended by 0010 |
-| [0008](0008-feature-driven-flow.md)    | 機能単位の仕様（FDD 風）で進め、TDD は採らない                               | Accepted        |
-| [0009](0009-trust-boundaries.md)       | エージェントの信頼の境界と、基盤とアプリの守りの分担                         | Accepted        |
-| [0010](0010-dev-operating-model.md)    | 開発時のエージェントの運用モデル（Skill 中心・クラウドで無人・検証と自動化） | Accepted        |
-| [0011](0011-app-agent-architecture.md) | アプリのエージェントを「Skill + ツール + ポリシー + 実行環境」で組み立てる   | Accepted        |
-| [0012](0012-generated-web-types.md)    | web の HTTP の型は OpenAPI から生成し、契約とのずれを CI で検出する          | Accepted        |
+| No.                                     | タイトル                                                                        | Status          |
+| --------------------------------------- | ------------------------------------------------------------------------------- | --------------- |
+| [0001](0001-dev-environment.md)         | 開発環境は compose ベースの devcontainer で、Claude を隔離して動かす            | Amended by 0010 |
+| [0002](0002-three-layer-contract.md)    | web / api / agent の 3 層と、`api-contract.md` を唯一の契約にする               | Amended by 0012 |
+| [0003](0003-two-history-stores.md)      | 会話履歴を「アプリの表示用」と「ADK の作業記憶」の 2 系統で持つ                 | Accepted        |
+| [0004](0004-sse-streaming.md)           | 応答は SSE でストリーミングし、失敗は `event: error` で返す                     | Accepted        |
+| [0005](0005-llm-error-translation.md)   | LLM の失敗は機械可読な code に分類し、API 層で文言に変換する                    | Accepted        |
+| [0006](0006-file-storage.md)            | ファイル実体は `FileStorage` 越しの置き場に、DB にはメタデータだけ              | Accepted        |
+| [0007](0007-guardrails.md)              | Claude のガードレールを permissions と PreToolUse フックの 2 段で組む           | Amended by 0010 |
+| [0008](0008-feature-driven-flow.md)     | 機能単位の仕様（FDD 風）で進め、TDD は採らない                                  | Accepted        |
+| [0009](0009-trust-boundaries.md)        | エージェントの信頼の境界と、基盤とアプリの守りの分担                            | Accepted        |
+| [0010](0010-dev-operating-model.md)     | 開発時のエージェントの運用モデル（Skill 中心・クラウドで無人・検証と自動化）    | Accepted        |
+| [0011](0011-app-agent-architecture.md)  | アプリのエージェントを「Skill + ツール + ポリシー + 実行環境」で組み立てる      | Accepted        |
+| [0012](0012-generated-web-types.md)     | web の HTTP の型は OpenAPI から生成し、契約とのずれを CI で検出する             | Accepted        |
+| [0013](0013-principal-and-ownership.md) | 認証は差し込み口（Principal）だけを持ち、所有者での絞り込みはリポジトリ層で行う | Accepted        |

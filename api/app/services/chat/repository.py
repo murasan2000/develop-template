@@ -4,6 +4,10 @@
 保持する会話コンテキストとは別物（`app/services/db/models.py` 参照）。
 API 層（`servers/api.py`）はこのモジュール経由でのみ DB を操作し、
 SQLAlchemy の詳細（クエリの組み立て方など）を意識しなくて済むようにする。
+
+会話を取り出す関数はすべて `Principal` を必須で受け取り、所有者で絞る。
+エンドポイント側で取得後に比べる方式だと、比べ忘れがそのまま越境になるため（ADR-0013）。
+他人の会話は「存在しない」と区別せずに返す。
 """
 
 from __future__ import annotations
@@ -18,32 +22,45 @@ from sqlalchemy.orm import selectinload
 
 from app.services.chat.titles import DEFAULT_CONVERSATION_TITLE
 from app.services.db.models import Conversation, FileRecord, Message
+from app.types.principal import Principal
 
 
-async def create_conversation(session: AsyncSession, title: str | None) -> Conversation:
+async def create_conversation(
+    session: AsyncSession, principal: Principal, title: str | None
+) -> Conversation:
     """会話を新規作成する。タイトル未指定時はデフォルトタイトルを使う。"""
-    conversation = Conversation(title=title or DEFAULT_CONVERSATION_TITLE)
+    conversation = Conversation(
+        owner_id=principal.user_id, title=title or DEFAULT_CONVERSATION_TITLE
+    )
     session.add(conversation)
     await session.flush()
     return conversation
 
 
-async def list_conversations(session: AsyncSession) -> list[Conversation]:
-    """会話一覧を `updated_at` 降順で返す。"""
-    stmt = select(Conversation).order_by(Conversation.updated_at.desc())
+async def list_conversations(session: AsyncSession, principal: Principal) -> list[Conversation]:
+    """本人の会話一覧を `updated_at` 降順で返す。"""
+    stmt = (
+        select(Conversation)
+        .where(Conversation.owner_id == principal.user_id)
+        .order_by(Conversation.updated_at.desc())
+    )
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
 
 async def get_conversation(
-    session: AsyncSession, conversation_id: uuid.UUID
+    session: AsyncSession, principal: Principal, conversation_id: uuid.UUID
 ) -> Conversation | None:
     """会話 1 件を取得する（メッセージは含まない）。"""
-    return await session.get(Conversation, conversation_id)
+    stmt = select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.owner_id == principal.user_id
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
 
 
 async def get_conversation_with_messages(
-    session: AsyncSession, conversation_id: uuid.UUID
+    session: AsyncSession, principal: Principal, conversation_id: uuid.UUID
 ) -> Conversation | None:
     """会話 1 件をメッセージ込みで取得する。
 
@@ -55,14 +72,16 @@ async def get_conversation_with_messages(
     """
     stmt = (
         select(Conversation)
-        .where(Conversation.id == conversation_id)
+        .where(Conversation.id == conversation_id, Conversation.owner_id == principal.user_id)
         .options(selectinload(Conversation.messages).selectinload(Message.attachments))
     )
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
 
-async def delete_conversation(session: AsyncSession, conversation_id: uuid.UUID) -> bool:
+async def delete_conversation(
+    session: AsyncSession, principal: Principal, conversation_id: uuid.UUID
+) -> bool:
     """会話を削除する。メッセージ・添付ファイル行は ORM の cascade で一緒に消える。
 
     DB 側の `ON DELETE CASCADE` にも同じ意図で設定しているが、SQLite は
@@ -74,11 +93,8 @@ async def delete_conversation(session: AsyncSession, conversation_id: uuid.UUID)
     削除前に `storage_key` を集め、DB コミット成功後にベストエフォートで
     `FileStorage.delete` を呼ぶ必要がある。そのための一覧をここで返す。
     """
-    conversation = await session.get(
-        Conversation,
-        conversation_id,
-        options=[selectinload(Conversation.messages).selectinload(Message.attachments)],
-    )
+    # cascade が子を辿れるよう、メッセージと添付まで先読みする取得を使う。
+    conversation = await get_conversation_with_messages(session, principal, conversation_id)
     if conversation is None:
         return False
     await session.delete(conversation)
@@ -87,7 +103,7 @@ async def delete_conversation(session: AsyncSession, conversation_id: uuid.UUID)
 
 
 async def collect_attachment_storage_keys(
-    session: AsyncSession, conversation_id: uuid.UUID
+    session: AsyncSession, principal: Principal, conversation_id: uuid.UUID
 ) -> list[str]:
     """会話に属する全メッセージの添付ファイルの `storage_key` を集める。
 
@@ -98,7 +114,8 @@ async def collect_attachment_storage_keys(
     stmt = (
         select(FileRecord.storage_key)
         .join(Message, FileRecord.message_id == Message.id)
-        .where(Message.conversation_id == conversation_id)
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(Conversation.id == conversation_id, Conversation.owner_id == principal.user_id)
     )
     result = await session.execute(stmt)
     return list(result.scalars().all())
@@ -113,6 +130,9 @@ async def add_message(
     attachments: Sequence[FileRecord] | None = None,
 ) -> Message:
     """メッセージを 1 件追加する。
+
+    ここでは所有者を確かめない。呼び出し元が先に `get_conversation` で本人の会話だと
+    確かめておくこと（応答の保存はストリームの終わりに行うため、確認は開始前に済んでいる）。
 
     `attachments` は**必ずコンストラクタ引数として**（後から
     `message.attachments = ...` を代入するのではなく）渡す。理由:

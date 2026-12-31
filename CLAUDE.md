@@ -74,8 +74,10 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 6. **フロントは「フック = 状態、コンポーネント = 表示」**。状態管理・UI ライブラリは入れない。
    色は `:root` の CSS 変数で管理し、個別 CSS に生の色コードを書かない。
 7. **ファイル実体は `FileStorage` 越しに `storage/<purpose>/<uuid>/<filename>` へ。DB には
-   メタデータだけ**。設定値は `app/config.py` に集約。ファイルには認可がまだ無い
-   （認証を足すとき `files` に所有者の列を足す）。→ [ADR-0006](docs/adr/0006-file-storage.md)
+   メタデータだけ**。設定値は `app/config.py` に集約。→ [ADR-0006](docs/adr/0006-file-storage.md)
+8. **会話・ファイルの取得は `Principal` を渡してリポジトリ層で絞る**。他人のものは 404。
+   Principal を決めるのは `app/servers/auth.py` だけ（認証はまだ無く固定値）。
+   → [ADR-0013](docs/adr/0013-principal-and-ownership.md)
 
 ## コーディング規約
 
@@ -99,7 +101,8 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 5. 上記の検証コマンドを通し、**`verify` スキルで画面から受け入れ条件を確かめる**。
    テストが通っただけでは「動いた」と報告しない。
 6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
-7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR、`Refs #N`）。
+7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR）。本文に `Closes #N` を書き、
+   マージで Issue も閉じるようにする（Issue を完了させない PR だけ `Refs #N`）。
    PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
 8. PR を出したら、CI が緑・競合なし・レビューに答え済みになるまで `steward` スキルに従って
    面倒を見る。main へのマージは人が判断する。

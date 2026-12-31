@@ -4,6 +4,9 @@
 （クエリの組み立て方など）をここに閉じる。実体（バイト列）の保存・削除は
 一切行わない（それは `FileStorage` の責務）。呼び出し元（`app/servers/api.py`）
 が DB 操作と `FileStorage` 呼び出しを組み合わせる。
+
+利用者の依頼でファイルを取り出す関数は `Principal` を必須で受け取り、所有者で絞る（ADR-0013）。
+例外は孤児の掃除（`list_orphan_file_records`）で、利用者ではなくシステムの処理なので全員分を見る。
 """
 
 from __future__ import annotations
@@ -16,10 +19,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.db.models import FileRecord, Message
+from app.types.principal import Principal
 
 
 async def create_file_record(
     session: AsyncSession,
+    principal: Principal,
     *,
     file_id: uuid.UUID,
     purpose: str,
@@ -37,6 +42,7 @@ async def create_file_record(
     """
     record = FileRecord(
         id=file_id,
+        owner_id=principal.user_id,
         purpose=purpose,
         filename=filename,
         mime_type=mime_type,
@@ -48,23 +54,31 @@ async def create_file_record(
     return record
 
 
-async def get_file_record(session: AsyncSession, file_id: uuid.UUID) -> FileRecord | None:
+async def get_file_record(
+    session: AsyncSession, principal: Principal, file_id: uuid.UUID
+) -> FileRecord | None:
     """ファイル 1 件を取得する。"""
-    return await session.get(FileRecord, file_id)
+    stmt = select(FileRecord).where(
+        FileRecord.id == file_id, FileRecord.owner_id == principal.user_id
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
 
 
 async def get_files_by_ids(
-    session: AsyncSession, file_ids: Sequence[uuid.UUID]
+    session: AsyncSession, principal: Principal, file_ids: Sequence[uuid.UUID]
 ) -> list[FileRecord]:
     """`file_ids` に含まれるファイルを（添付状態を問わず）取得する。
 
     `send_message` の添付検証は「存在しない ID → 404」「既に別メッセージへ
-    添付済みの ID → 409」を区別する必要があるため、あえて絞り込まず全件
+    添付済みの ID → 409」を区別する必要があるため、添付状態では絞り込まずに
     返す（呼び出し側で `message_id` の有無を見て 404/409 を判定する）。
     """
     if not file_ids:
         return []
-    stmt = select(FileRecord).where(FileRecord.id.in_(file_ids))
+    stmt = select(FileRecord).where(
+        FileRecord.id.in_(file_ids), FileRecord.owner_id == principal.user_id
+    )
     result = await session.execute(stmt)
     return list(result.scalars().all())
 

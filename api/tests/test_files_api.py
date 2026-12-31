@@ -71,6 +71,7 @@ async def test_download_file_returns_content_with_safety_headers(client: AsyncCl
     assert "attachment" in res.headers["content-disposition"]
     assert "filename*=UTF-8''note.txt" in res.headers["content-disposition"]
     assert res.headers["content-security-policy"] == "default-src 'none'; sandbox"
+    assert res.headers["cache-control"] == "private, no-store"
 
 
 async def test_download_missing_file_returns_404(client: AsyncClient) -> None:
