@@ -31,6 +31,7 @@ ARG PYTHON_VERSION=3.13
 ARG GIT_DELTA_VERSION=0.18.2
 ARG ZSH_IN_DOCKER_VERSION=1.2.0
 ARG CLAUDE_CODE_VERSION=latest
+ARG PLAYWRIGHT_VERSION=1.66.1
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -198,7 +199,21 @@ RUN npm install -g \
     globals \
     typescript-eslint \
     prettier \
+    playwright@${PLAYWRIGHT_VERSION} \
   && npm cache clean --force
+
+# ---------------------------------------------------------------------------
+# Browser for end-to-end checks (verify skill: scripts/verify/e2e-smoke.cjs)
+#
+# The system libraries Chromium needs are installed as root; the browser itself
+# goes into the user's cache. Both happen at build time, when the egress
+# firewall is not yet active.
+# ---------------------------------------------------------------------------
+USER root
+RUN /usr/local/share/npm-global/bin/playwright install-deps chromium \
+  && apt-get clean && rm -rf /var/lib/apt/lists/*
+USER ${USERNAME}
+RUN playwright install chromium
 
 # ---------------------------------------------------------------------------
 # Shell

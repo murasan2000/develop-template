@@ -46,12 +46,13 @@ docker compose up --build
 
 ## ドキュメント
 
-| ドキュメント                                       | 内容                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------ |
-| [CLAUDE.md](CLAUDE.md)                             | 開発ガイド。構成・規約・守るべきルール                       |
-| [docs/adr/](docs/adr/README.md)                    | 設計判断の記録（ADR）。ルールの「なぜ」はここ                |
-| [docs/api-contract.md](docs/api-contract.md)       | web / api / エージェント層の間の契約（3 層に跨る変更の起点） |
-| [.devcontainer/README.md](.devcontainer/README.md) | 開発コンテナのルール・バージョン指定・編集方法               |
+| ドキュメント                                                                                       | 内容                                                         |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| [CLAUDE.md](CLAUDE.md)                                                                             | 開発ガイド。構成・規約・守るべきルール                       |
+| [docs/adr/](docs/adr/README.md)                                                                    | 設計判断の記録（ADR）。ルールの「なぜ」はここ                |
+| [docs/PRODUCT.md](docs/PRODUCT.md) / [DESIGN.md](docs/DESIGN.md) / [SECURITY.md](docs/SECURITY.md) | 今の方針（プロダクト原則・設計原則・脅威モデル）             |
+| [docs/api-contract.md](docs/api-contract.md)                                                       | web / api / エージェント層の間の契約（3 層に跨る変更の起点） |
+| [.devcontainer/README.md](.devcontainer/README.md)                                                 | 開発コンテナのルール・バージョン指定・編集方法               |
 
 CI は `.github/workflows/ci.yml`（lint / 型 / テスト / 依存の脆弱性検査）。CD は今後追加する。
 
@@ -104,6 +105,8 @@ Lint 設定はリポジトリルートに置く。プロジェクトのファイ
 | `frontend-workflow` | `web/` の規約と検証手順                                      |
 | `git-workflow`      | ブランチ・commit・push の規約                                |
 | `issue-deepdive`    | GitHub issue の粒度・構成ルール                              |
+| `verify`            | アプリを起動し、ブラウザで受け入れ条件を確かめる             |
+| `steward`           | PR を CI 緑・レビュー対応済みまで面倒を見る約束事            |
 
 3 層に跨るタスクは「`task-planner` で計画 → 3 つの builder を並列実行 → 親が結合して
 commit」が既定の進め方。詳細は [CLAUDE.md](CLAUDE.md) の「進め方」節。
