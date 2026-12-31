@@ -17,6 +17,7 @@
 - 片側だけ直して辻褄を合わせない。
 - `web/src/types/api.ts` は契約と 1:1 に対応させる。
 - 層の境界は `.claude/agents/` の builder エージェントの担当範囲と一致させる
+  （[ADR-0010](0010-dev-operating-model.md) で builder は廃止。今は「並列に分けるときの分け方」の基準）
   （並列に実装させても衝突しないようにするため）。
 
 ## Consequences

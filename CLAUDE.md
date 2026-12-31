@@ -88,10 +88,11 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 1. Issue を作る（粒度は `issue-deepdive` スキル）。
 2. **`docs/features/<topic>.md` に受け入れ条件と非ゴールを書く**（テンプレートは
    `docs/features/README.md`）。非ゴールに書いたものは実装中に広げない。
-3. 3 層に跨るなら `task-planner` で `docs/plans/<topic>.md` を書かせ、契約の変更有無を確定する。
-   自明な修正には使わない。
-4. 実装する。契約変更と依存追加は親が先に行い、builder（`frontend-builder` /
-   `backend-builder` / `agent-builder`）を並列に呼ぶ。commit は親がまとめて行う。
+3. 3 層に跨るなら `task-planning` スキルで `docs/plans/<topic>.md` を書き、契約の変更有無を
+   確定する。自明な修正には使わない。
+4. 実装する。既定は自分で順に実装する。契約変更と依存追加を先に済ませる。サブエージェントは
+   並列化か読み取りだけの調査に限って使い、commit は自分がまとめて行う
+   （[ADR-0010](docs/adr/0010-dev-operating-model.md)）。
 5. 上記の検証コマンドを通し、**`verify` スキルで画面から受け入れ条件を確かめる**。
    テストが通っただけでは「動いた」と報告しない。
 6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
