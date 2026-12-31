@@ -37,8 +37,8 @@ jobs:
       guardrails: ${{ steps.filter.outputs.guardrails }}
       deps: ${{ steps.filter.outputs.deps }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -68,8 +68,8 @@ jobs:
       run:
         working-directory: api
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
           enable-cache: true
@@ -88,8 +88,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -105,12 +105,12 @@ jobs:
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
           enable-cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -125,8 +125,8 @@ jobs:
     if: needs.changes.outputs.guardrails == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: python3 .claude/hooks/test_guard_tools.py
       - run: python3 .claude/hooks/test_format_on_edit.py
       # フック自身の lint（ruff.toml の S ルールなど）。pre-commit と同じ判定を CI でも行う。
@@ -138,8 +138,8 @@ jobs:
     if: needs.changes.outputs.deps == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: pip-audit
         working-directory: api
         # 除外は「上流の制約で今は上げられない」ものだけに限り、理由を書く。
@@ -149,7 +149,7 @@ jobs:
           uvx pip-audit --disable-pip -r "$RUNNER_TEMP/requirements.txt" \
             --ignore-vuln CVE-2026-114603 \
             --ignore-vuln CVE-2026-126360
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: npm audit
