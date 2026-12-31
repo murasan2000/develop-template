@@ -28,6 +28,7 @@ web/   React + TypeScript + Vite
   src/types/generated.ts  API の OpenAPI から生成（手で編集しない）
 docs/  api-contract.md（層の間の契約）/ features/（機能仕様）/ plans/（実装計画）/ adr/（設計判断）
       PRODUCT.md / DESIGN.md / SECURITY.md（今の方針）
+      guide.html（人が読む、使い方と仕組みの詳細）
 scripts/dev-api.sh        devcontainer 内で api を起動する
 scripts/eval-agent.sh     エージェントの評価を実行する
 scripts/verify/           動作確認のスクリプト（verify スキルが使う）
@@ -109,6 +110,9 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
 7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR）。本文に `Closes #N` を書き、
    マージで Issue も閉じるようにする（Issue を完了させない PR だけ `Refs #N`）。
    PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
+   **使い方・仕組み・構成・設定・スキルを変えたら、同じ PR で `docs/guide.html` も直す**
+   （外部リソースと JavaScript を使わない 1 ファイルのまま保つ）。`README.md` には起動・開発・
+   コピーに要る最低限だけを書き、詳しい説明はガイドに足す。
 8. PR を出したら、CI が緑・競合なし・レビューに答え済みになるまで `steward` スキルに従って
    面倒を見る。main へのマージは人が判断する。
 

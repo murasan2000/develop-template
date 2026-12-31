@@ -23,16 +23,16 @@ PR を出すとき、その機能の状態と下の一覧を更新する。
 
 ## 一覧
 
-| 機能                                                                       | 状態        | Issue / PR                      | 計画                                 |
-| -------------------------------------------------------------------------- | ----------- | ------------------------------- | ------------------------------------ |
-| [会話してストリーミングで返答を受け取る](chat.md)                          | done        | —                               | —                                    |
-| [ファイルを添付して会話する](file-attachments.md)                          | done        | murasan2000/develop-template#1  | [plan](../plans/file-attachments.md) |
-| [アシスタントの返答を外部へ漏らさずに表示する](safe-assistant-markdown.md) | done        | murasan2000/develop-template#9  | —                                    |
-| [自分の会話とファイルだけを見られるようにする](data-ownership.md)          | done        | murasan2000/develop-template#16 | —                                    |
-| [API と画面の型のずれを自動で検出する](generated-api-types.md)             | done        | murasan2000/develop-template#17 | —                                    |
-| [質問に合った手順とツールで答える](agent-skills.md)                        | done        | murasan2000/develop-template#15 | —                                    |
-| [エージェントの操作を、実行の前に承認する](tool-approval.md)               | done        | murasan2000/develop-template#15 | [plan](../plans/tool-approval.md)    |
-| [エージェントの良し悪しを、変更の前後で比べる](agent-evals.md)             | in-progress | murasan2000/develop-template#15 | —                                    |
+| 機能                                                                       | 状態 | Issue / PR                      | 計画                                 |
+| -------------------------------------------------------------------------- | ---- | ------------------------------- | ------------------------------------ |
+| [会話してストリーミングで返答を受け取る](chat.md)                          | done | —                               | —                                    |
+| [ファイルを添付して会話する](file-attachments.md)                          | done | murasan2000/develop-template#1  | [plan](../plans/file-attachments.md) |
+| [アシスタントの返答を外部へ漏らさずに表示する](safe-assistant-markdown.md) | done | murasan2000/develop-template#9  | —                                    |
+| [自分の会話とファイルだけを見られるようにする](data-ownership.md)          | done | murasan2000/develop-template#16 | —                                    |
+| [API と画面の型のずれを自動で検出する](generated-api-types.md)             | done | murasan2000/develop-template#17 | —                                    |
+| [質問に合った手順とツールで答える](agent-skills.md)                        | done | murasan2000/develop-template#15 | —                                    |
+| [エージェントの操作を、実行の前に承認する](tool-approval.md)               | done | murasan2000/develop-template#15 | [plan](../plans/tool-approval.md)    |
+| [エージェントの良し悪しを、変更の前後で比べる](agent-evals.md)             | done | murasan2000/develop-template#15 | —                                    |
 
 ## テンプレート
 

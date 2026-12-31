@@ -1,0 +1,968 @@
+<!doctype html>
+<!--
+  使い方と仕組みのガイド。ブラウザで直接開いて読む。
+  ビルドもネットワークも無しで読めるように、外部の CSS・フォント・JavaScript を使わず 1 ファイルに収める。
+  書いてある内容に関わる変更をしたら、同じ PR でここも直す（CLAUDE.md の「進め方」）。
+-->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>開発テンプレート ガイド</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f4f5f9;
+        --border: #dcdfe8;
+        --text: #191b24;
+        --muted: #555a69;
+        --accent: #5746d9;
+        --accent-soft: #eeebff;
+        --warn: #8f4a00;
+        --warn-soft: #fff3e2;
+        color-scheme: light dark;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111218;
+          --surface: #1b1d26;
+          --border: #333643;
+          --text: #eceef4;
+          --muted: #a9aebd;
+          --accent: #a99dff;
+          --accent-soft: #272343;
+          --warn: #ffbd75;
+          --warn-soft: #33251a;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-padding-top: 1.5rem;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', Meiryo,
+          sans-serif;
+        line-height: 1.8;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 15rem minmax(0, 50rem);
+        gap: 3.5rem;
+        max-width: 74rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 6rem;
+      }
+
+      .toc {
+        position: sticky;
+        top: 2.5rem;
+        align-self: start;
+        max-height: calc(100vh - 5rem);
+        overflow-y: auto;
+        font-size: 0.9rem;
+      }
+
+      .toc p {
+        margin: 0 0 0.5rem;
+        font-weight: 700;
+      }
+
+      .toc ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .toc a {
+        display: block;
+        padding: 0.3rem 0;
+        color: var(--muted);
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+
+      h1 {
+        margin: 0 0 1rem;
+        font-size: 2rem;
+        line-height: 1.35;
+      }
+
+      h2 {
+        margin: 4rem 0 1rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--border);
+        font-size: 1.5rem;
+        line-height: 1.4;
+      }
+
+      h3 {
+        margin: 2.25rem 0 0.5rem;
+        font-size: 1.1rem;
+      }
+
+      p,
+      ul,
+      ol {
+        margin: 0.75rem 0;
+      }
+
+      li {
+        margin: 0.35rem 0;
+      }
+
+      a {
+        color: var(--accent);
+      }
+
+      a:focus-visible,
+      pre:focus-visible,
+      .table:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      code {
+        padding: 0.1em 0.35em;
+        border-radius: 4px;
+        background: var(--surface);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        overflow-wrap: anywhere;
+      }
+
+      pre {
+        margin: 1rem 0;
+        padding: 1rem 1.15rem;
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        line-height: 1.65;
+      }
+
+      pre code {
+        padding: 0;
+        background: none;
+        overflow-wrap: normal;
+      }
+
+      .table {
+        margin: 1rem 0;
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.94rem;
+      }
+
+      th,
+      td {
+        min-width: 8rem;
+        padding: 0.6rem 0.9rem 0.6rem 0;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .lead {
+        font-size: 1.1rem;
+      }
+
+      .note {
+        margin: 1.25rem 0;
+        padding: 0.85rem 1.1rem;
+        border-radius: 8px;
+        background: var(--warn-soft);
+      }
+
+      .note strong {
+        color: var(--warn);
+      }
+
+      .layers {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr auto 1fr;
+        align-items: stretch;
+        gap: 0.6rem;
+        margin: 1.5rem 0 0.6rem;
+      }
+
+      .layer,
+      .store {
+        padding: 0.9rem 1rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+
+      .layer b,
+      .store b {
+        display: block;
+        color: var(--accent);
+        font-size: 1rem;
+      }
+
+      .link {
+        align-self: center;
+        color: var(--muted);
+        font-size: 0.8rem;
+        text-align: center;
+      }
+
+      .steps {
+        padding: 0;
+        counter-reset: step;
+        list-style: none;
+      }
+
+      .steps > li {
+        position: relative;
+        margin: 0;
+        padding: 0 0 1.25rem 3rem;
+        counter-increment: step;
+      }
+
+      .steps > li::before {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1.9rem;
+        height: 1.9rem;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent);
+        content: counter(step);
+        font-weight: 700;
+        line-height: 1.9rem;
+        text-align: center;
+      }
+
+      .steps > li:not(:last-child)::after {
+        position: absolute;
+        top: 2.2rem;
+        bottom: 0.3rem;
+        left: 0.9rem;
+        width: 1px;
+        background: var(--border);
+        content: '';
+      }
+
+      @media (max-width: 60rem) {
+        .layout {
+          display: block;
+          padding-top: 1.5rem;
+        }
+
+        .toc {
+          position: static;
+          max-height: none;
+          margin-bottom: 2.5rem;
+          padding: 1rem 1.15rem;
+          border: 1px solid var(--border);
+          border-radius: 8px;
+        }
+      }
+
+      @media (max-width: 40rem) {
+        h1 {
+          font-size: 1.6rem;
+        }
+
+        .layers {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media print {
+        .toc {
+          display: none;
+        }
+
+        .layout {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <nav class="toc" aria-label="目次">
+        <p>目次</p>
+        <ul>
+          <li><a href="#overview">このテンプレートとは</a></li>
+          <li><a href="#run">動かす</a></li>
+          <li><a href="#develop">開発する</a></li>
+          <li><a href="#new-app">新しいアプリを作る</a></li>
+          <li><a href="#architecture">アプリの仕組み</a></li>
+          <li><a href="#extend">機能を足す</a></li>
+          <li><a href="#layout">フォルダ構成</a></li>
+          <li><a href="#settings">設定</a></li>
+          <li><a href="#claude">Claude Code と開発する</a></li>
+          <li><a href="#quality">検証と CI</a></li>
+          <li><a href="#publish">公開する前に</a></li>
+          <li><a href="#trouble">困ったとき</a></li>
+          <li><a href="#documents">ほかの文書</a></li>
+        </ul>
+      </nav>
+
+      <main>
+        <h1>開発テンプレート ガイド</h1>
+        <p class="lead" id="overview">
+          AI チャットアプリの動く見本と、Claude Code
+          に安全に開発を任せるための環境・ルールをまとめたテンプレートです。リポジトリごとコピーし、見本を作りたいアプリに作り替えて使います。
+        </p>
+        <div class="table" tabindex="0" role="region" aria-label="入っているもの">
+          <table>
+            <thead>
+              <tr>
+                <th>入っているもの</th>
+                <th>内容</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>見本のアプリ</td>
+                <td>
+                  Gemini
+                  と会話し、ファイルを見せて質問でき、履歴が残るチャット。真似する構造を示すため、機能は最小限です。
+                </td>
+              </tr>
+              <tr>
+                <td>開発コンテナ</td>
+                <td>
+                  必要な道具と PostgreSQL が入った作業環境。通信できる先を許可リストに絞っています。
+                </td>
+              </tr>
+              <tr>
+                <td>Claude Code の設定</td>
+                <td>守るルール、作業ごとの手順（スキル）、危険な操作を止める仕組み。</td>
+              </tr>
+              <tr>
+                <td>品質の設定</td>
+                <td>lint、整形、pre-commit、CI、依存の自動更新。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          コピーした後は、それぞれのリポジトリの持ち物です。このテンプレートへの改善が、コピー先へ自動で届くことはありません。
+        </p>
+
+        <h2 id="run">動かす</h2>
+        <p>Docker が使えるパソコンで、リポジトリの直下から実行します。</p>
+        <ol class="steps">
+          <li>
+            設定ファイルを作り、<code>GOOGLE_API_KEY</code> に
+            <a href="https://aistudio.google.com/apikey">Google AI Studio</a> で発行した API
+            キーを入れます。
+            <pre tabindex="0"><code>cp .env.example .env</code></pre>
+          </li>
+          <li>
+            アプリを起動します。
+            <pre tabindex="0"><code>docker compose up --build</code></pre>
+          </li>
+          <li>ブラウザで <a href="http://localhost:5173">http://localhost:5173</a> を開きます。</li>
+        </ol>
+        <p>
+          API の一覧は
+          <a href="http://localhost:8000/docs">http://localhost:8000/docs</a> で見られ、 PostgreSQL
+          には <code>localhost:5432</code> でつながります。
+        </p>
+
+        <h2 id="develop">開発する</h2>
+        <p>
+          開発は、VS Code の開発コンテナの中で行います。画面と API
+          を直接動かすので、変更がすぐ反映され、 Claude Code も自分で起動とログの確認ができます。
+        </p>
+        <ol class="steps">
+          <li>
+            ホスト側で <code>.env</code> を用意し、VS Code で「Reopen in
+            Container」を選びます。初回はビルドに数分かかります。
+          </li>
+          <li>
+            コンテナの中で、API と画面を別々のターミナルから起動します。
+            <pre tabindex="0"><code>./scripts/dev-api.sh       # API   http://localhost:8000/docs
+cd web &amp;&amp; npm run dev     # 画面  http://localhost:5173</code></pre>
+          </li>
+          <li>
+            別のターミナルで <code>claude</code> を起動し、作業を頼みます。ログインは初回だけです。
+          </li>
+        </ol>
+        <div class="note">
+          <strong>同時に起動しない:</strong> 開発コンテナと <code>docker compose up</code>
+          は同じポートを使います。片方を止めてから、もう片方を起動してください。
+        </div>
+        <p>
+          コンテナの中から新しい外部サービスを使うときは、許可リストへの追加とリビルドが必要です。手順は
+          <a href="../.devcontainer/README.md">開発コンテナの説明</a>にあります。
+        </p>
+
+        <h2 id="new-app">新しいアプリを作る</h2>
+        <h3>アプリごと使う</h3>
+        <ol>
+          <li>このリポジトリをコピーして、新しいリポジトリにします。</li>
+          <li>
+            <code>.devcontainer/devcontainer.json</code>、<code>docker-compose.yml</code>、
+            <code>api/pyproject.toml</code> の <code>name</code> を書き換えます。
+          </li>
+          <li>
+            <code>CLAUDE.md</code> の冒頭と <code>docs/PRODUCT.md</code>
+            を、そのアプリの説明と原則に差し替えます。
+          </li>
+          <li>見本のチャット機能を、作りたいアプリに作り替えていきます。</li>
+          <li>このガイドと README も、そのアプリの内容に直します。</li>
+        </ol>
+        <p>
+          スキルはフォルダ構成を前提に書かれています。構成を大きく変えるときは、
+          <code>.claude/skills/</code> の記述も一緒に直してください。
+        </p>
+        <h3>開発環境だけ使う</h3>
+        <ol>
+          <li>
+            <code>.devcontainer/</code> を新しいリポジトリの直下にコピーし、<code
+              >devcontainer.json</code
+            >
+            の <code>name</code> を書き換えます。
+          </li>
+          <li>
+            データベースが要らなければ <code>compose.yaml</code> の <code>db</code> と、<code
+              >dev</code
+            >
+            の <code>depends_on</code> を削ります。
+          </li>
+          <li><code>firewall-allowlist.txt</code> を、使う外部サービスに合わせます。</li>
+          <li><code>ruff.toml</code> など、使う lint の設定を直下にコピーします。</li>
+        </ol>
+
+        <h2 id="architecture">アプリの仕組み</h2>
+        <p>画面・API・エージェントの 3 層に分かれています。</p>
+        <div class="layers">
+          <div class="layer"><b>画面</b>React 19 / TypeScript / Vite<br /><code>web/</code></div>
+          <div class="link">HTTP<br />SSE</div>
+          <div class="layer">
+            <b>API</b>FastAPI / Python 3.13<br /><code>api/app/servers/</code>
+          </div>
+          <div class="link">関数<br />呼び出し</div>
+          <div class="layer">
+            <b>エージェント</b>Google ADK / Gemini<br /><code>api/app/services/agents/</code>
+          </div>
+        </div>
+        <div class="store">
+          <b>保存先</b>会話と作業記憶は PostgreSQL、添付ファイルの中身は <code>storage/</code>
+        </div>
+        <p>
+          層の間でやり取りする形は、<a href="api-contract.md">API の契約</a>
+          が唯一の正です。複数の層にまたがる変更は、先に契約を直します。
+        </p>
+
+        <h3>メッセージを送ってから返答が出るまで</h3>
+        <ol class="steps">
+          <li>
+            <strong>API が発言を保存します。</strong>
+            誰の依頼かを確かめ、本人の会話でなければ 404 を返します。
+          </li>
+          <li>
+            <strong>エージェントが Skill を選びます。</strong>
+            はじめに見えるのは、Skill（手順書）の名前と説明だけです。質問に合うものがあれば、本文を読み込みます。
+          </li>
+          <li>
+            <strong>必要ならツールを使います。</strong>
+            ツール（Python の関数）は、それを使うと書いた Skill
+            を読み込んで、はじめて呼べるようになります。
+          </li>
+          <li>
+            <strong>返答が少しずつ画面に流れます。</strong>
+            SSE
+            という、サーバーから続けて送る方式を使います。最後は必ず、完了か失敗のどちらかの合図で終わります。
+          </li>
+          <li>
+            <strong>返答を保存します。</strong>
+            途中で失敗しても、停止ボタンを押しても、届いた分は履歴に残ります。
+          </li>
+        </ol>
+
+        <h3>副作用のある操作は、承認してから動く</h3>
+        <p>
+          ツールには「外界に影響するか」を必ず宣言します。書き込みや外部への送信があるツールは、エージェントが使おうとした時点で止まり、画面に承認カードが出ます。操作の名前と実際の引数を見て、利用者が承認したものだけが
+          1 回実行されます。答えずに次の発言をすると、その操作は取り消されます。
+        </p>
+
+        <h3>履歴を 2 つ持つ理由</h3>
+        <p>
+          画面に見せる会話と、エージェントの作業記憶は、別のテーブルに保存します。似ていますが、役割も更新のタイミングも違うため、統合しません（<a
+            href="adr/0003-two-history-stores.md"
+            >ADR-0003</a
+          >）。
+        </p>
+
+        <h3>失敗の伝え方</h3>
+        <p>
+          Gemini
+          の混雑など、サーバー側の一時的な失敗は自動で試し直します。それでも駄目なら、送り直せばよいのか、設定を直す必要があるのかが分かる文章に変えて見せます。元のエラーは画面に出さず、API
+          のログに残します。
+        </p>
+
+        <h2 id="extend">機能を足す</h2>
+        <div class="table" tabindex="0" role="region" aria-label="変更する場所">
+          <table>
+            <thead>
+              <tr>
+                <th>したいこと</th>
+                <th>触る場所</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>エージェントにできることを増やす</td>
+                <td>
+                  <code>api/app/services/agents/tools.py</code> と <code>api/app/skills/</code>
+                </td>
+              </tr>
+              <tr>
+                <td>エージェントの基本の指示を変える</td>
+                <td><code>api/app/services/agents/prompts.py</code></td>
+              </tr>
+              <tr>
+                <td>見た目を変える</td>
+                <td><code>web/src/components/</code>。色は <code>web/src/index.css</code></td>
+              </tr>
+              <tr>
+                <td>画面の動きや状態を変える</td>
+                <td><code>web/src/hooks/</code></td>
+              </tr>
+              <tr>
+                <td>API を足す・変える</td>
+                <td>
+                  <code>docs/api-contract.md</code> → <code>api/app/types/api.py</code> と
+                  <code>api/app/servers/api.py</code> →
+                  <code>cd web &amp;&amp; npm run generate:api-types</code>
+                </td>
+              </tr>
+              <tr>
+                <td>保存する項目を増やす</td>
+                <td><code>api/app/services/db/models.py</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>例: ツールと Skill を 1 つ足す</h3>
+        <p>サイコロを振る機能を足す例です。</p>
+        <ol class="steps">
+          <li>
+            <code>tools.py</code> に関数を書きます。docstring
+            は、そのままモデルに渡る説明になります。
+            <pre tabindex="0"><code>def roll_dice(sides: int) -&gt; dict[str, int]:
+    """サイコロを 1 回振り、出た目を返す。
+
+    Args:
+        sides: 面の数。1 以上。
+    """
+    return {"result": secrets.randbelow(sides) + 1}</code></pre>
+            ファイルの先頭に <code>import secrets</code> も足します。
+          </li>
+          <li>
+            同じファイルの <code>TOOLS</code> に、宣言を付けて登録します。
+            <pre tabindex="0"><code>RegisteredTool(
+    roll_dice,
+    title="サイコロを振る",
+    declaration=ToolDeclaration(
+        side_effect=SideEffect.NONE,
+        data=DataSensitivity.PUBLIC,
+    ),
+),</code></pre>
+            書き込むなら <code>WRITE</code>、外部へ送るなら <code>EXTERNAL_SEND</code>
+            にします。この 2 つは、承認カードの対象になります。
+          </li>
+          <li>
+            <code>api/app/skills/dice/SKILL.md</code> を作り、使うツールの名前を書きます。
+            <pre tabindex="0"><code>---
+name: dice
+description: サイコロを振ってほしいと頼まれたときに使う。
+metadata:
+  adk_additional_tools:
+    - roll_dice
+---
+
+# サイコロを振る
+
+1. 面の数を言われていなければ 6 とする。
+2. `roll_dice` を呼び、出た目をそのまま伝える。</code></pre>
+          </li>
+        </ol>
+        <p>
+          フォルダ名と <code>name</code> は揃えます。登録していないツールを書くと、API
+          は起動せずエラーで知らせます。詳しい決まりは
+          <a href="../.claude/skills/adk-agent-design/SKILL.md">adk-agent-design スキル</a
+          >にあります。
+        </p>
+
+        <h2 id="layout">フォルダ構成</h2>
+        <pre tabindex="0"><code>api/                     API とエージェント（Python）
+  app/servers/           エンドポイント、認証の差し込み口
+  app/config.py          設定（環境変数を読む唯一の場所）
+  app/services/agents/   エージェント、ツール
+  app/services/policy/   ツールの宣言と、使ってよいかの判定
+  app/services/chat/     会話の保存    files/ storage/ 添付ファイル    db/ テーブル
+  app/skills/            アプリのエージェントの Skill
+  tests/                 テスト（Gemini を呼ばない）
+  evals/                 エージェントの評価（本物の Gemini を呼ぶ）
+web/                     画面（TypeScript）
+  src/components/        表示
+  src/hooks/             状態と API の呼び出し
+  src/api/client.ts      API の呼び出しをまとめた場所
+  src/types/generated.ts API から自動生成した型（手で直さない）
+docs/                    契約、機能の仕様、設計判断、このガイド
+scripts/                 起動、評価、動作確認
+.devcontainer/           開発コンテナ
+.claude/                 Claude Code のスキル、権限、フック
+.github/                 CI、依存の自動更新
+docker-compose.yml       画面・API・DB をまとめて起動する</code></pre>
+        <p>
+          <code>api/app/skills/</code> はアプリの利用者のための Skill、<code>.claude/skills/</code>
+          は開発する Claude Code のためのスキルです。名前は似ていますが、別のものです。
+        </p>
+
+        <h2 id="settings">設定</h2>
+        <p>
+          設定は <code>.env</code> に書きます。よく使うものは次のとおりです。全項目と説明は
+          <a href="../.env.example"><code>.env.example</code></a> にあります。
+        </p>
+        <div class="table" tabindex="0" role="region" aria-label="主な設定">
+          <table>
+            <thead>
+              <tr>
+                <th>名前</th>
+                <th>意味</th>
+                <th>初期値</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>GOOGLE_API_KEY</code></td>
+                <td>Gemini の API キー</td>
+                <td>なし（必須）</td>
+              </tr>
+              <tr>
+                <td><code>GEMINI_MODEL</code></td>
+                <td>使うモデル</td>
+                <td><code>gemini-3.8-flash</code></td>
+              </tr>
+              <tr>
+                <td><code>AGENT_RETRY_MAX_ATTEMPTS</code></td>
+                <td>モデルを呼ぶ回数の上限（初回を含む）</td>
+                <td>3</td>
+              </tr>
+              <tr>
+                <td><code>UPLOAD_MAX_FILE_BYTES</code></td>
+                <td>添付 1 件のサイズの上限</td>
+                <td>10 MiB</td>
+              </tr>
+              <tr>
+                <td><code>DEFAULT_USER_ID</code></td>
+                <td>
+                  認証が無い間の、固定の利用者。途中で変えると、それまでの会話が見えなくなります
+                </td>
+                <td><code>local-user</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="claude">Claude Code と開発する</h2>
+        <h3>進め方</h3>
+        <ol class="steps">
+          <li>Issue を作ります。</li>
+          <li>
+            <a href="features/README.md">機能の仕様</a>に、受け入れ条件と作らないものを書きます。
+          </li>
+          <li>3 層にまたがる変更なら、契約と実装計画を先に決めます。</li>
+          <li>実装し、検証コマンドを通し、画面で受け入れ条件を確かめます。</li>
+          <li>
+            PR を出します。本文に <code>Closes #番号</code> を書くと、マージで Issue も閉じます。
+          </li>
+          <li>CI とレビューに対応します。マージは人が判断します。</li>
+        </ol>
+        <p>
+          この流れは <a href="../CLAUDE.md">CLAUDE.md</a> に書いてあり、Claude Code
+          が毎回読みます。普段は「○○できるようにして」と頼めば足ります。
+        </p>
+
+        <h3>スキル</h3>
+        <p>
+          作業に合わせて Claude Code が自分で読みます。<code>/verify</code>
+          のように名前で呼ぶこともできます。
+        </p>
+        <div class="table" tabindex="0" role="region" aria-label="スキル一覧">
+          <table>
+            <thead>
+              <tr>
+                <th>スキル</th>
+                <th>内容</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>issue-deepdive</code></td>
+                <td>根拠と比較のある Issue の書き方</td>
+              </tr>
+              <tr>
+                <td><code>task-planning</code></td>
+                <td>3 層にまたがる変更の計画</td>
+              </tr>
+              <tr>
+                <td><code>backend-workflow</code></td>
+                <td><code>api/</code> の規約と検証</td>
+              </tr>
+              <tr>
+                <td><code>frontend-workflow</code></td>
+                <td><code>web/</code> の規約と検証</td>
+              </tr>
+              <tr>
+                <td><code>adk-agent-design</code></td>
+                <td>エージェントの設計原則と ADK の使い方</td>
+              </tr>
+              <tr>
+                <td><code>verify</code></td>
+                <td>アプリを起動し、ブラウザで受け入れ条件を確かめる</td>
+              </tr>
+              <tr>
+                <td><code>git-workflow</code></td>
+                <td>ブランチ・コミット・push の規約</td>
+              </tr>
+              <tr>
+                <td><code>steward</code></td>
+                <td>PR をマージできる状態まで面倒を見る</td>
+              </tr>
+              <tr>
+                <td><code>maintenance</code></td>
+                <td>定期メンテを、1 種類ずつ小さな PR にする</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>安全のための仕組み</h3>
+        <ul>
+          <li><strong>開発コンテナ:</strong> ホストから隔離し、通信先を許可リストに絞ります。</li>
+          <li>
+            <strong>自動で止めるもの:</strong> <code>.env</code>
+            の読み書き、強制 push、プロジェクトの外への再帰削除、ロックファイルの手編集。
+          </li>
+          <li>
+            <strong>確認を求めるもの:</strong>
+            依存の追加、CI や <code>.claude/</code> の編集、PR のマージなど。
+          </li>
+        </ul>
+        <p>
+          設定は <code>.claude/settings.json</code> と <code>.claude/hooks/</code>
+          にあります。Claude Code に外部のツールをつなぐときは、先に
+          <a href="mcp.md">MCP の手順</a>を読んでください。
+        </p>
+
+        <h3>GitHub で Claude を呼ぶ</h3>
+        <p>
+          リポジトリのシークレットに <code>ANTHROPIC_API_KEY</code> か
+          <code>CLAUDE_CODE_OAUTH_TOKEN</code> を登録すると使えます。PR に
+          <code>claude-review</code> ラベルを付けるとレビューし、関係者が Issue や PR のコメントに
+          <code>@claude</code> と書くと依頼に応えます。
+        </p>
+
+        <h3>定期メンテを登録する</h3>
+        <p>
+          <a href="https://claude.ai/code/routines">claude.ai/code/routines</a> か、Claude Code の
+          <code>/schedule</code> で、種類ごとに 1 つずつ登録します。
+        </p>
+        <div class="table" tabindex="0" role="region" aria-label="定期メンテ">
+          <table>
+            <thead>
+              <tr>
+                <th>頻度の目安</th>
+                <th>プロンプト</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>週 1 回</td>
+                <td><code>maintenance</code> スキルの「依存」を実行してください。</td>
+              </tr>
+              <tr>
+                <td>月 1 回</td>
+                <td><code>maintenance</code> スキルの「文書のずれ」を実行してください。</td>
+              </tr>
+              <tr>
+                <td>月 1 回</td>
+                <td><code>maintenance</code> スキルの「不要コード」を実行してください。</td>
+              </tr>
+              <tr>
+                <td>3 か月に 1 回</td>
+                <td><code>maintenance</code> スキルの「CI の時間」を実行してください。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          直すものが無ければ、PR は作られません。CI
+          の編集や依存の追加・削除では承認待ちになるので、実行中のセッションを開いて答えてください。
+        </p>
+
+        <h2 id="quality">検証と CI</h2>
+        <p>
+          コマンドは <a href="../CLAUDE.md">CLAUDE.md</a> の「起動と検証」にまとめてあり、CI
+          も同じ内容を調べます。
+        </p>
+        <div class="table" tabindex="0" role="region" aria-label="検証の種類">
+          <table>
+            <thead>
+              <tr>
+                <th>調べること</th>
+                <th>方法</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>書き方・型・テスト</td>
+                <td>
+                  <code>ruff</code> / <code>mypy</code> / <code>pytest</code> /
+                  <code>eslint</code> / <code>tsc</code>。API キーは要りません
+                </td>
+              </tr>
+              <tr>
+                <td>画面と API の型のずれ</td>
+                <td><code>npm run check:api-types</code></td>
+              </tr>
+              <tr>
+                <td>依存の脆弱性</td>
+                <td><code>pip-audit</code> / <code>npm audit</code>（CI だけ）</td>
+              </tr>
+              <tr>
+                <td>実際に動くか</td>
+                <td><code>verify</code> スキル（手元だけ）</td>
+              </tr>
+              <tr>
+                <td>エージェントの返答の質</td>
+                <td>
+                  <code>./scripts/eval-agent.sh</code>（手元だけ）。本物の Gemini
+                  を呼ぶので、料金がかかります
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          評価は、代表的な質問を既定で 3
+          回ずつ試し、合格した回数を出します。モデル・指示・Skill・ツールを変えた前後で比べて使います。
+        </p>
+
+        <h2 id="publish">公開する前に</h2>
+        <div class="note">
+          <strong>このままインターネットに公開しないでください。</strong>
+          テンプレートは、ローカルや個人での利用を前提にしています。
+        </div>
+        <ul>
+          <li>
+            <strong>認証が無い:</strong>
+            アクセスできる人は全員、同じ利用者として、すべての会話とファイルを読めます。
+            <code>api/app/servers/auth.py</code> の <code>get_principal</code> を差し替えます。
+          </li>
+          <li>
+            <strong>DB の変更が反映されない:</strong>
+            テーブルは起動時に作りますが、既にあるテーブルの列は変わりません。Alembic
+            などの移行ツールに置き換えます。
+          </li>
+          <li>
+            <strong>巨大な送信を途中で止められない:</strong>
+            サイズの上限は、受信し終えてから効きます。前段のプロキシなどで制限します。
+          </li>
+          <li>
+            <strong>エージェントが API と同じ権限で動く:</strong>
+            本番では、分離された実行環境に移すことを検討します。
+          </li>
+        </ul>
+        <p>既知の穴と対策は、<a href="SECURITY.md">セキュリティ方針</a>が正です。</p>
+
+        <h2 id="trouble">困ったとき</h2>
+        <div class="table" tabindex="0" role="region" aria-label="困ったとき">
+          <table>
+            <thead>
+              <tr>
+                <th>症状</th>
+                <th>確かめること</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>「AIモデルを利用できません」と出る</td>
+                <td>
+                  <code>.env</code> の <code>GOOGLE_API_KEY</code> と
+                  <code>GEMINI_MODEL</code>。直したら API を起動し直します
+                </td>
+              </tr>
+              <tr>
+                <td>「AIモデルが混み合っています」と出る</td>
+                <td>Gemini 側の混雑です。少し待って送り直します</td>
+              </tr>
+              <tr>
+                <td>ポートが使用中で起動しない</td>
+                <td>開発コンテナと <code>docker compose</code> の両方を起動していないか</td>
+              </tr>
+              <tr>
+                <td>テーブルを変えたら API がエラーになる</td>
+                <td>既存の DB に列がありません。移行の SQL を流すか、開発用の DB を作り直します</td>
+              </tr>
+              <tr>
+                <td>コンテナの中から外部サービスに届かない</td>
+                <td><code>.devcontainer/firewall-allowlist.txt</code> に追加し、リビルドします</td>
+              </tr>
+              <tr>
+                <td>CI の <code>api-types</code> が落ちる</td>
+                <td>
+                  <code>cd web &amp;&amp; npm run generate:api-types</code>
+                  を実行し、結果をコミットします
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="documents">ほかの文書</h2>
+        <p>ガイドは入口です。細かな決まりや理由は、次の文書が正です。</p>
+        <ul>
+          <li><a href="../CLAUDE.md">CLAUDE.md</a>: 開発で守るルールと検証コマンド</li>
+          <li><a href="api-contract.md">api-contract.md</a>: 層の間の契約</li>
+          <li><a href="features/README.md">features/</a>: 機能の一覧と仕様</li>
+          <li><a href="adr/README.md">adr/</a>: 設計判断と、その理由</li>
+          <li>
+            <a href="PRODUCT.md">PRODUCT.md</a> / <a href="DESIGN.md">DESIGN.md</a> /
+            <a href="SECURITY.md">SECURITY.md</a>: 今の方針
+          </li>
+          <li><a href="../.devcontainer/README.md">.devcontainer/README.md</a>: 開発コンテナ</li>
+        </ul>
+      </main>
+    </div>
+  </body>
+</html>
