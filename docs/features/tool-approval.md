@@ -1,6 +1,6 @@
 # エージェントの操作を、実行の前に承認する
 
-- 状態: in-progress
+- 状態: done
 - Issue: murasan2000/develop-template#15（この機能で終わるのは推奨方針の 4）
 - 計画: [../plans/tool-approval.md](../plans/tool-approval.md)
 - 契約の変更: あり（`Message.approvals` と `POST /api/conversations/{id}/approvals`）

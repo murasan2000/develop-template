@@ -69,9 +69,9 @@ api/tests/              pytest（ネットワーク・LLM 非依存）
 
 ```bash
 uv run pytest -q                          # テスト
-uv run ruff check app/ tests/             # Lint（設定はリポジトリルートの ruff.toml）
-uv run ruff format --check app/ tests/    # フォーマット
-uv run mypy app/                          # 型チェック（strict）
+uv run ruff check app/ tests/ evals/       # Lint（設定はリポジトリルートの ruff.toml）
+uv run ruff format --check app/ tests/ evals/  # フォーマット
+uv run mypy app/ evals/                    # 型チェック（strict）
 ```
 
 依存を増やすときは `uv add`（`settings.json` で確認が入る）。`uv.lock` を手で編集しない。

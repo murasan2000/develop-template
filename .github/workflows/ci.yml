@@ -75,9 +75,9 @@ jobs:
           enable-cache: true
       # --frozen: ロックファイルと pyproject.toml の食い違いを CI で検出する。
       - run: uv sync --all-groups --frozen
-      - run: uv run ruff check app/ tests/
-      - run: uv run ruff format --check app/ tests/
-      - run: uv run mypy app/
+      - run: uv run ruff check app/ tests/ evals/
+      - run: uv run ruff format --check app/ tests/ evals/
+      - run: uv run mypy app/ evals/
       - run: uv run pytest -q
 
   web:

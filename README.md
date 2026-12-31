@@ -70,6 +70,7 @@ api/                     FastAPI バックエンド
   app/services/policy/   ツールの宣言と可否の判定
   app/skills/            アプリのエージェントの Skill（手順と使うツール）
   tests/                 pytest（ネットワーク・LLM 非依存）
+  evals/                 エージェントの評価（`./scripts/eval-agent.sh`。本物の LLM を呼ぶ）
 web/                     React + TypeScript + Vite フロントエンド
   src/components/        表示に専念するコンポーネント
   src/hooks/             状態と API 呼び出しを閉じ込めたフック

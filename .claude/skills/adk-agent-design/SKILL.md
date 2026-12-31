@@ -195,6 +195,16 @@ prompts.py に instruction を足す
 `ServerError(503, ...)` を投げる）。`initial_delay` を 0.05 秒程度に落として
 テストが遅くならないようにする。
 
+## Skill・instruction・モデルを変えたとき
+
+テストは LLM を呼ばないので、返答の良し悪しは分からない。`./scripts/eval-agent.sh` を**変更の前後で**
+実行し、タスクごとの合格の数を比べる（鍵が要る。無い環境では未確認として報告する）。
+
+- Skill を足したら `api/evals/cases.py` にタスクを足す。「その Skill を使うべき質問」と
+  「使うべきでない質問」の両方を入れる。
+- 合否はコードで決まる事実（呼んだツール、「答え: …」の形で書かせた行など）で見る。言い回しは見ない
+  （[ADR-0016](../../../docs/adr/0016-agent-evals.md)）。
+
 ## 完了時
 
 - `backend-workflow` スキルの検証コマンド（`uv run pytest -q` /
