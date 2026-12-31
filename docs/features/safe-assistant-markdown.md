@@ -1,7 +1,7 @@
 # アシスタントの返答を外部へ漏らさずに表示する
 
-- 状態: in-progress
-- Issue: —
+- 状態: done
+- Issue: —（PR: murasan2000/develop-template#9）
 - 計画: —（web 層だけの変更）
 - 契約の変更: なし
 
