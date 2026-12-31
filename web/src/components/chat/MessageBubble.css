@@ -156,6 +156,36 @@
   text-underline-offset: 0.15em;
 }
 
+/* 外部画像は読み込まず、alt と URL を文字で見せる（markdownComponents.tsx 参照）。 */
+.message__markdown img {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.message__blocked-image {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4em;
+  max-width: 100%;
+  padding: 0.25em 0.55em;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.88em;
+}
+
+.message__blocked-image-label {
+  color: var(--text-faint);
+  font-size: 0.9em;
+}
+
+.message__markdown .message__blocked-image-url {
+  word-break: break-all;
+  user-select: all;
+}
+
 /* --- ストリーミング中の点滅カーソル ----------------------------------------- */
 .message__cursor {
   display: inline-block;
