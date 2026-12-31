@@ -7,7 +7,7 @@ description: api/app/services/agents/ 配下で Google ADK のエージェント
 
 エージェント実装は、気を抜くと「LLM 呼び出し・DB アクセス・整形・分岐」が
 1 つの関数に溜まってスパゲティ化する。着手前と実装後に、このチェックリストで
-自己点検する。背景は CLAUDE.md「Google ADK / LLM エージェント設計方針」節。
+自己点検する。エラー処理の背景は docs/adr/0005-llm-error-translation.md。
 
 ## 7 原則チェックリスト
 

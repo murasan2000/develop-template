@@ -1,0 +1,36 @@
+# 依存の更新 PR を自動で作る。個人開発で PR が溢れないよう、週 1 回・
+# エコシステムごとに 1 本へまとめる。セキュリティ更新はまとめずに即時で来る。
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /api
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # devcontainer / api / web のベースイメージ。
+  - package-ecosystem: docker
+    directories: [/.devcontainer, /api, /web]
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

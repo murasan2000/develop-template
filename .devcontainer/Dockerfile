@@ -6,10 +6,8 @@
 # whatever this project needs, remove what it does not. There is no shared
 # registry image behind it - the only copy that matters is this file.
 #
-# Toolchain versions are build args (see .devcontainer/devcontainer.json).
-# Edit the defaults there to pin them for the project, or override per run:
-#
-#   NODE_VERSION=20 PYTHON_VERSION=3.12 devcontainer up --workspace-folder .
+# Toolchain versions are build args (see .devcontainer/compose.yaml).
+# Edit the defaults there to pin them for the project.
 #
 ARG NODE_VERSION=22
 ARG DEBIAN_VARIANT=bookworm
@@ -30,7 +28,6 @@ ARG USERNAME=developer
 # ---------------------------------------------------------------------------
 # Python is provided by uv (not by apt), so any CPython release can be selected.
 ARG PYTHON_VERSION=3.13
-ARG TERRAFORM_VERSION=1.16.2
 ARG GIT_DELTA_VERSION=0.18.2
 ARG ZSH_IN_DOCKER_VERSION=1.2.0
 ARG CLAUDE_CODE_VERSION=latest
@@ -69,54 +66,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
-# Third-party apt repositories: Google Cloud SDK, Azure CLI, GitHub CLI
-# (all three publish amd64 and arm64 packages)
+# GitHub CLI (official repository; Debian's package lags behind)
+#
+# Cloud CLIs (gcloud / az / aws) and terraform are intentionally not installed:
+# this template talks to Gemini with an API key. Add them here when a project
+# needs them (and add their hosts to firewall-allowlist.txt).
 # ---------------------------------------------------------------------------
 RUN install -d -m 0755 /usr/share/keyrings && \
-  . /etc/os-release && \
   ARCH="$(dpkg --print-architecture)" && \
-  curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
-    | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
-  echo "deb [arch=${ARCH} signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
-    > /etc/apt/sources.list.d/google-cloud-sdk.list && \
-  curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
-    | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg && \
-  echo "deb [arch=${ARCH} signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ ${VERSION_CODENAME} main" \
-    > /etc/apt/sources.list.d/azure-cli.list && \
   curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     -o /usr/share/keyrings/githubcli-archive-keyring.gpg && \
   chmod 0644 /usr/share/keyrings/githubcli-archive-keyring.gpg && \
   echo "deb [arch=${ARCH} signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
     > /etc/apt/sources.list.d/github-cli.list && \
-  apt-get update && apt-get install -y --no-install-recommends \
-    google-cloud-cli \
-    google-cloud-cli-gke-gcloud-auth-plugin \
-    azure-cli \
-    gh \
+  apt-get update && apt-get install -y --no-install-recommends gh \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# ---------------------------------------------------------------------------
-# Terraform (pinned; HashiCorp release archive)
-# ---------------------------------------------------------------------------
-RUN ARCH="$(dpkg --print-architecture)" && \
-  curl -fsSL -o /tmp/terraform.zip \
-    "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_${ARCH}.zip" && \
-  unzip -q -d /usr/local/bin /tmp/terraform.zip && \
-  rm /tmp/terraform.zip && \
-  terraform version
-
-# ---------------------------------------------------------------------------
-# AWS CLI v2 (the Debian `awscli` package is still v1)
-# ---------------------------------------------------------------------------
-RUN case "$(dpkg --print-architecture)" in \
-    amd64) AWS_ARCH=x86_64 ;; \
-    arm64) AWS_ARCH=aarch64 ;; \
-    *) echo "unsupported architecture" >&2; exit 1 ;; \
-  esac && \
-  curl -fsSL -o /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" && \
-  unzip -q /tmp/awscliv2.zip -d /tmp && \
-  /tmp/aws/install && \
-  rm -rf /tmp/aws /tmp/awscliv2.zip
 
 # ---------------------------------------------------------------------------
 # git-delta (nicer diffs for git / gh)
@@ -160,9 +124,15 @@ RUN uv tool install --python "${PYTHON_VERSION}" pre-commit && \
 # User setup
 # ---------------------------------------------------------------------------
 # Rename the image's default `node` user to a language-neutral name.
+#
+# sudo is limited to the egress firewall script. Unrestricted sudo would let
+# anything running as this user (Claude Code included) simply flush the
+# firewall, so system packages go in this Dockerfile instead of `sudo apt-get`.
+COPY --chmod=0755 init-firewall.sh /usr/local/bin/init-firewall.sh
+COPY --chmod=0644 firewall-allowlist.txt /usr/local/etc/firewall-allowlist.txt
 RUN usermod -l ${USERNAME} -d /home/${USERNAME} -m node && \
   groupmod -n ${USERNAME} node && \
-  echo "${USERNAME} ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} && \
+  echo "${USERNAME} ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh" > /etc/sudoers.d/${USERNAME} && \
   chmod 0440 /etc/sudoers.d/${USERNAME}
 
 # Ensure the non-root user owns the shared npm prefix.
@@ -187,16 +157,14 @@ RUN mkdir -p /commandhistory && \
 
 # Workspace and per-user config directories.
 #
-# .config/gcloud and .azure are created here on purpose: devcontainer.json mounts
-# named volumes over them, and Docker seeds a fresh volume with the ownership of
-# the directory that already exists in the image. Without this they would be
-# root-owned and `gcloud auth login` / `az login` would fail.
+# .claude is created here on purpose: compose.yaml mounts a named volume over it,
+# and Docker seeds a fresh volume with the ownership of the directory that
+# already exists in the image. Without this it would be root-owned and
+# `claude` could not save its login.
 RUN mkdir -p \
     /workspace \
     /home/${USERNAME}/.claude \
-    /home/${USERNAME}/.cache \
-    /home/${USERNAME}/.config/gcloud \
-    /home/${USERNAME}/.azure && \
+    /home/${USERNAME}/.cache && \
   chown -R ${USERNAME}:${USERNAME} /workspace /home/${USERNAME}
 
 # Debian's /etc/profile hard-resets PATH for login shells (and /etc/zsh/zprofile
