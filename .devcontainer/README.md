@@ -60,6 +60,7 @@ GitHub の IP レンジに絞る。最後に「example.com に届かない」「
 | Python      | `PYTHON_VERSION`      | 3.13     |
 | Debian      | `DEBIAN_VARIANT`      | bookworm |
 | Claude Code | `CLAUDE_CODE_VERSION` | latest   |
+| Playwright  | `PLAYWRIGHT_VERSION`  | 1.66.1   |
 
 変えたらリビルドが必要。
 
@@ -71,6 +72,7 @@ GitHub の IP レンジに絞る。最後に「example.com に届かない」「
 | Lint / 整形 | `ruff` / `eslint` / `prettier` / `yamllint` / `shellcheck` |
 | Git         | `gh` / `git-delta` / `pre-commit`                          |
 | その他      | `claude` / `uv` / `jq` / `make` / `zsh`（oh-my-zsh）       |
+| 動作確認    | `playwright` + Chromium（`verify` スキルが使う）           |
 
 クラウド CLI（gcloud / az / aws）と terraform は入れていない。必要になったら
 `Dockerfile` に足し、使うホストを `firewall-allowlist.txt` に足す。

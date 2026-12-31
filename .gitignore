@@ -43,3 +43,6 @@ crash.log
 Thumbs.db
 .idea/
 *.swp
+
+# verify スキルのスクリーンショットと結果（scripts/verify/e2e-smoke.cjs）
+.verify/
