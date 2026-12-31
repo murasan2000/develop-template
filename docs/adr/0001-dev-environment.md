@@ -1,6 +1,6 @@
 # ADR-0001: 開発環境は compose ベースの devcontainer で、Claude を隔離して動かす
 
-- Status: Accepted
+- Status: Accepted（実行場所の使い分けを [ADR-0010](0010-dev-operating-model.md) で改訂予定。承認されたら Amended by ADR-0010）
 - Date: 2026-12-21
 
 ## Context

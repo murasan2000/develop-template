@@ -1,6 +1,6 @@
 # ADR-0007: Claude のガードレールを permissions と PreToolUse フックの 2 段で組む
 
-- Status: Accepted
+- Status: Accepted（auto mode の前提を [ADR-0010](0010-dev-operating-model.md) で改訂予定。承認されたら Amended by ADR-0010）
 - Date: 2026-12-21（決定自体は初期実装時。記録のみこの日）
 
 ## Context
