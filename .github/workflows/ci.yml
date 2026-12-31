@@ -1,12 +1,20 @@
 # CLAUDE.md の「検証コマンド」を Claude 抜きで再現する。
 # 目的は Claude が自分の変更を甘く判定していないかを機械的に潰すことで、
 # ローカル検証の代わりではない（両方通るのが正常）。
+#
+# 機械的に判定できるものは GitHub Actions だけで完結させ、Claude（トークン）を使わない
+# （判断が要る場面だけ claude.yml で Claude を呼ぶ。ADR-0010）。
+# 変更のあったパスのジョブだけを動かし、依存はキャッシュする。
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
+  # 依存の脆弱性は、コードを変えなくても新しく公開される。main を週 1 回検査する。
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
 
 # 書き込み権限は与えない（第三者の PR でトークンを悪用させないため）。
 permissions:
@@ -17,7 +25,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # どの領域が変わったかを判定する。定期実行・手動実行ではすべて動かす。
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      guardrails: ${{ steps.filter.outputs.guardrails }}
+      deps: ${{ steps.filter.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - "api/**"
+              - "ruff.toml"
+              - ".github/workflows/ci.yml"
+            web:
+              - "web/**"
+              - "eslint.config.mjs"
+              - ".github/workflows/ci.yml"
+            guardrails:
+              - ".claude/hooks/**"
+              - "ruff.toml"
+              - ".github/workflows/ci.yml"
+            deps:
+              - "api/uv.lock"
+              - "api/pyproject.toml"
+              - "web/package-lock.json"
+              - ".github/workflows/ci.yml"
+
   api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,6 +81,8 @@ jobs:
       - run: uv run pytest -q
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -52,14 +99,21 @@ jobs:
       - run: npm run build
 
   guardrails:
+    needs: changes
+    if: needs.changes.outputs.guardrails == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
       - run: python3 .claude/hooks/test_guard_tools.py
       - run: python3 .claude/hooks/test_format_on_edit.py
+      # フック自身の lint（ruff.toml の S ルールなど）。pre-commit と同じ判定を CI でも行う。
+      - run: uvx ruff check .claude/hooks/ && uvx ruff format --check .claude/hooks/
 
   # 本番に載る依存（dev 依存は除く）の既知の脆弱性を検出する。
   audit:
+    needs: changes
+    if: needs.changes.outputs.deps == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
