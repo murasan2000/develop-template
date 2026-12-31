@@ -2,6 +2,7 @@
 // コンポーネントや hooks が fetch を直接叩かないようにし、エンドポイントや
 // エラー処理の変更をこのファイルだけで吸収できるようにするため。
 import type {
+  ApprovalDecision,
   ChatStreamEvent,
   Conversation,
   ConversationDetail,
@@ -100,30 +101,58 @@ export async function deleteFile(id: string): Promise<void> {
 
 export type ChatStreamCallbacks = {
   onEvent: (event: ChatStreamEvent) => void;
+  // サーバが受理した（200 が返った）時点。イベントより先に、確定した状態を画面へ出すため。
+  onAccepted?: () => void;
 };
 
+/** メッセージを送り、応答を SSE で受け取る。 */
+export function sendMessage(
+  conversationId: string,
+  content: string,
+  attachmentIds: string[],
+  callbacks: ChatStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  return postStream(
+    `/conversations/${conversationId}/messages`,
+    { content, attachment_ids: attachmentIds },
+    callbacks,
+    signal,
+  );
+}
+
+/** 承認待ちの操作に答え、続きの応答を SSE で受け取る（`user` イベントは届かない）。 */
+export function decideApprovals(
+  conversationId: string,
+  decisions: ApprovalDecision[],
+  callbacks: ChatStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  return postStream(`/conversations/${conversationId}/approvals`, { decisions }, callbacks, signal);
+}
+
 /**
- * メッセージ送信 + SSE 応答の読み取り。
+ * POST + SSE 応答の読み取り。
  *
  * POST で SSE を受けるため `EventSource` は使えず、`fetch` の
  * `ReadableStream` を手でパースする。SSE は空行区切りのイベント塊で届き、
  * 1 塊の中に `event:` 行と `data:` 行（複数行は改行で連結）が入る仕様
  * （WHATWG "Server-Sent Events" 準拠）なので、それに沿って組み立てる。
  */
-export async function sendMessage(
-  conversationId: string,
-  content: string,
-  attachmentIds: string[],
-  { onEvent }: ChatStreamCallbacks,
+async function postStream(
+  path: string,
+  body: unknown,
+  { onEvent, onAccepted }: ChatStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${BASE_URL}/conversations/${conversationId}/messages`, {
+  const res = await fetch(`${BASE_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, attachment_ids: attachmentIds }),
+    body: JSON.stringify(body),
     signal,
   });
   await throwIfError(res);
+  onAccepted?.();
   if (!res.body) throw new ApiError(0, 'レスポンスボディがありません');
 
   const reader = res.body.getReader();

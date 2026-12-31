@@ -7,6 +7,7 @@ import type { components } from './generated';
 type Schemas = components['schemas'];
 
 export type Conversation = Schemas['ConversationOut'];
+export type Approval = Schemas['ApprovalOut'];
 export type FileMeta = Schemas['FileOut'];
 export type FilePurpose = FileMeta['purpose'];
 export type Message = Schemas['MessageOut'];
@@ -18,6 +19,8 @@ export type HealthResponse = Schemas['HealthResponse'];
 
 export type CreateConversationRequest = Schemas['CreateConversationRequest'];
 export type SendMessageRequest = Schemas['SendMessageRequest'];
+export type DecideApprovalsRequest = Schemas['DecideApprovalsRequest'];
+export type ApprovalDecision = DecideApprovalsRequest['decisions'][number];
 
 // --- SSE イベント ------------------------------------------------------------
 // イベントの形は OpenAPI に出ないので、ここだけは契約書に合わせて手で書く。

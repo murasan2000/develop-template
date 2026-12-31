@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 
+from app.types.approvals import ApprovalDecision, ApprovalRequest
 from app.types.attachments import AgentAttachment
 
 
@@ -37,6 +38,7 @@ class FakeChatAgentRuntime:
         reply_chunks: list[str] | None = None,
         fail_with: Exception | None = None,
         partial_before_fail: str | None = None,
+        approval_requests: Sequence[ApprovalRequest] = (),
     ) -> None:
         self.model_name = model_name
         self._reply_chunks = reply_chunks if reply_chunks is not None else ["こんにちは", "、世界"]
@@ -47,6 +49,8 @@ class FakeChatAgentRuntime:
         # 添付付きの呼び出しをテストから検証できるよう、渡された内容を
         # そのまま記録する（呼び出しごとに 1 件、添付のリストを保持）。
         self.stream_reply_attachment_calls: list[Sequence[AgentAttachment]] = []
+        self._approval_requests = approval_requests
+        self.resume_calls: list[tuple[str, str, list[ApprovalDecision]]] = []
         self.closed = False
 
     async def ensure_session(self, conversation_id: str, user_id: str) -> None:
@@ -58,7 +62,7 @@ class FakeChatAgentRuntime:
         user_id: str,
         text: str,
         attachments: Sequence[AgentAttachment] = (),
-    ) -> AsyncIterator[str]:
+    ) -> AsyncIterator[str | ApprovalRequest]:
         self.stream_reply_calls.append((conversation_id, user_id, text))
         self.stream_reply_attachment_calls.append(attachments)
         if self._partial_before_fail is not None:
@@ -67,6 +71,15 @@ class FakeChatAgentRuntime:
             raise self._fail_with
         for chunk in self._reply_chunks:
             yield chunk
+
+        for request in self._approval_requests:
+            yield request
+
+    async def resume(
+        self, conversation_id: str, user_id: str, decisions: Sequence[ApprovalDecision]
+    ) -> AsyncIterator[str | ApprovalRequest]:
+        self.resume_calls.append((conversation_id, user_id, list(decisions)))
+        yield "続きです"
 
     async def aclose(self) -> None:
         self.closed = True

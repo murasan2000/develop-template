@@ -1,15 +1,18 @@
 import { useEffect, useRef } from 'react';
 import type { DisplayMessage } from '../../hooks/useChat';
 import { isPendingMessage } from '../../hooks/useChat';
+import type { ApprovalDecision } from '../../types/api';
 import { MessageBubble } from './MessageBubble';
 import { TypingIndicator } from './TypingIndicator';
 import './MessageList.css';
 
 type MessageListProps = {
   messages: DisplayMessage[];
+  isStreaming: boolean;
+  onDecideApprovals: (decisions: ApprovalDecision[]) => void;
 };
 
-export function MessageList({ messages }: MessageListProps) {
+export function MessageList({ messages, isStreaming, onDecideApprovals }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // メッセージが増えた／ストリーミングでテキストが伸びるたびに最下部へ追従する。
@@ -30,7 +33,14 @@ export function MessageList({ messages }: MessageListProps) {
             </div>
           );
         }
-        return <MessageBubble key={m.id} message={m} />;
+        return (
+          <MessageBubble
+            key={m.id}
+            message={m}
+            isStreaming={isStreaming}
+            onDecideApprovals={onDecideApprovals}
+          />
+        );
       })}
       <div ref={bottomRef} />
     </div>

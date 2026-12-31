@@ -28,6 +28,12 @@ _MESSAGES: dict[ErrorCode, str] = {
     "internal": "応答の生成に失敗しました。時間を置いてもう一度お試しください。",
 }
 
+# 承認の後は、操作が済んでいるかもしれない。「もう一度送信」を勧めると、同じ操作を 2 回させてしまう。
+_AFTER_APPROVAL_MESSAGE = (
+    "操作の後の返答を作れませんでした。承認した操作は実行済みの可能性があります。"
+    "結果を確かめてから、次の操作を頼んでください。"
+)
+
 # ADK/Gemini 側が `code` に入れてくる値（大文字に正規化して比較する）。
 # 例外クラス名がそのまま code 相当として来るケース（例: "ServerError"）も
 # あるため、クラス名も同じ集合と突き合わせる。
@@ -55,7 +61,9 @@ def _classify(raw_code: str | None, exc_type_name: str) -> ErrorCode:
     return "internal"
 
 
-def to_user_facing_error(exc: BaseException) -> tuple[ErrorCode, str]:
+def to_user_facing_error(
+    exc: BaseException, *, after_approval: bool = False
+) -> tuple[ErrorCode, str]:
     """例外を `(code, message)` に変換する。
 
     `AgentInvocationError`（またはそれに構造的に一致する、文字列の `code`
@@ -63,8 +71,10 @@ def to_user_facing_error(exc: BaseException) -> tuple[ErrorCode, str]:
     未知の値を持つ例外は無条件で `internal` に落とす——安全側（「原因不明
     として扱う」）に倒すことで、判定漏れがユーザーに生の詳細を見せてしまう
     事故を防ぐ。
+
+    `after_approval` は、承認した操作の続きで起きた失敗かどうか。
     """
     raw_code = getattr(exc, "code", None)
     raw_code_str = raw_code if isinstance(raw_code, str) else None
     code = _classify(raw_code_str, type(exc).__name__)
-    return code, _MESSAGES[code]
+    return code, _AFTER_APPROVAL_MESSAGE if after_approval else _MESSAGES[code]

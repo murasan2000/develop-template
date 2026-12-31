@@ -3,17 +3,21 @@ import remarkGfm from 'remark-gfm';
 import type { DisplayMessage } from '../../hooks/useChat';
 import { isPendingMessage } from '../../hooks/useChat';
 import { formatTime } from '../../utils/format';
+import type { ApprovalDecision } from '../../types/api';
+import { ApprovalCard } from './ApprovalCard';
 import { AttachmentChip } from './AttachmentChip';
 import { assistantMarkdownComponents } from './markdownComponents';
 import './MessageBubble.css';
 
 type MessageBubbleProps = {
   message: DisplayMessage;
+  isStreaming: boolean;
+  onDecideApprovals: (decisions: ApprovalDecision[]) => void;
 };
 
-export function MessageBubble({ message }: MessageBubbleProps) {
+export function MessageBubble({ message, isStreaming, onDecideApprovals }: MessageBubbleProps) {
   const isUser = message.role === 'user';
-  const isStreaming = isPendingMessage(message) && message.status === 'streaming';
+  const isStreamingMessage = isPendingMessage(message) && message.status === 'streaming';
   // 添付のみ（本文が空）の送信では、空の吹き出しを出すと見た目が壊れて見える
   // ので、本文が無いときは吹き出し自体を描画しない（添付チップだけ見せる）。
   const hasText = message.content.length > 0;
@@ -37,7 +41,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             ))}
           </div>
         )}
-        {(hasText || isStreaming) && (
+        {(hasText || isStreamingMessage) && (
           <div className="message__bubble">
             {isUser ? (
               // ユーザー入力はそのまま表示する（改行だけ活かす）。任意の Markdown 記法を
@@ -50,8 +54,15 @@ export function MessageBubble({ message }: MessageBubbleProps) {
                 </ReactMarkdown>
               </div>
             )}
-            {isStreaming && <span className="message__cursor" aria-hidden="true" />}
+            {isStreamingMessage && <span className="message__cursor" aria-hidden="true" />}
           </div>
+        )}
+        {message.approvals.length > 0 && (
+          <ApprovalCard
+            approvals={message.approvals}
+            disabled={isStreaming}
+            onDecide={onDecideApprovals}
+          />
         )}
       </div>
     </div>

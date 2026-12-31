@@ -5,7 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api/client';
 import { ApiError } from '../api/client'; // instanceof チェック用に named import も併用する
 import { useAttachments } from './useAttachments';
-import type { Conversation, ErrorCode, FileMeta, Message } from '../types/api';
+import type {
+  Approval,
+  ApprovalDecision,
+  ChatStreamEvent,
+  Conversation,
+  ErrorCode,
+  FileMeta,
+  Message,
+} from '../types/api';
 import { byUpdatedAtDesc } from '../utils/format';
 
 // 再送で直る見込みがあるエラーだけ「再試行」ボタンを出す。model_unavailable
@@ -28,6 +36,7 @@ type PendingMessage = {
   created_at: string;
   status: 'pending' | 'streaming';
   attachments: FileMeta[];
+  approvals: Approval[];
 };
 
 export function isPendingMessage(m: DisplayMessage): m is PendingMessage {
@@ -186,6 +195,41 @@ export function useChat() {
   // 再生成を避けるため）ので、最新値を同期的に読める ref を別途持つ。
   const isStreamingRef = useRef(false);
 
+  // 送信と承認で共通の、応答の受け取り方。`user` は送信のときだけ届くので含めない。
+  const applyReplyEvent = useCallback(
+    (cid: string, evt: Exclude<ChatStreamEvent, { event: 'user' }>, retryText?: string) => {
+      switch (evt.event) {
+        case 'delta':
+          setStreamingText((prev) => (prev ?? '') + evt.data.text);
+          break;
+        case 'done': {
+          const { title, ...message } = evt.data;
+          setStreamingText(null);
+          setMessages((prev) => [...prev, message]);
+          setConversations((prev) =>
+            prev
+              .map((c) => (c.id === cid ? { ...c, title, updated_at: message.created_at } : c))
+              .sort(byUpdatedAtDesc),
+          );
+          break;
+        }
+        case 'error':
+          // message はサーバ側でユーザー向け日本語に変換済みなので、
+          // ここで文面を作り直したり生ペイロードを混ぜたりしない。
+          setError({
+            message: evt.data.message,
+            scope: 'stream',
+            retryText: RETRYABLE_ERROR_CODES.has(evt.data.code) ? retryText : undefined,
+          });
+          // streamingText はここでは消さない（reconcileAfterInterruption が
+          // サーバの実データを取得したあとにまとめて確定させる）。
+          void reconcileAfterInterruption(cid);
+          break;
+      }
+    },
+    [reconcileAfterInterruption],
+  );
+
   const sendMessage = useCallback(
     async (content: string, attachmentIds: string[]) => {
       const text = content.trim();
@@ -234,51 +278,19 @@ export function useChat() {
           {
             onEvent: (evt) => {
               if (isStale()) return;
-              switch (evt.event) {
-                case 'user':
-                  setPendingUser(null);
-                  setMessages((prev) => [...prev, evt.data]);
-                  // サーバが受理した確証が取れた時点でプレビューを消す。これより
-                  // 早いと、送信に失敗したときに添付が画面から消えてしまう。
-                  attachmentsHook.clear();
-                  break;
-                case 'delta':
-                  setStreamingText((prev) => (prev ?? '') + evt.data.text);
-                  break;
-                case 'done': {
-                  const { title: _title, ...message } = evt.data;
-                  setStreamingText(null);
-                  setMessages((prev) => [...prev, message]);
-                  setConversations((prev) =>
-                    prev
-                      .map((c) =>
-                        c.id === cid
-                          ? { ...c, title: evt.data.title, updated_at: message.created_at }
-                          : c,
-                      )
-                      .sort(byUpdatedAtDesc),
-                  );
-                  break;
-                }
-                case 'error':
-                  // message はサーバ側でユーザー向け日本語に変換済みなので、
-                  // ここで文面を作り直したり生ペイロードを混ぜたりしない。
-                  // 添付付きの送信は再試行ボタンを出さない（D9）。ユーザー発言は
-                  // 既に添付付きで永続化されており、同じ attachment_ids を
-                  // 再送すると 409 になるため。
-                  setError({
-                    message: evt.data.message,
-                    scope: 'stream',
-                    retryText:
-                      RETRYABLE_ERROR_CODES.has(evt.data.code) && attachmentIds.length === 0
-                        ? text
-                        : undefined,
-                  });
-                  // streamingText はここでは消さない（reconcileAfterInterruption が
-                  // サーバの実データを取得したあとにまとめて確定させる）。
-                  void reconcileAfterInterruption(cid);
-                  break;
+              if (evt.event === 'user') {
+                setPendingUser(null);
+                // 答えずに次の発言をすると、サーバは承認待ちを取り消す（契約）。
+                setMessages((prev) => [...prev.map(expirePendingApprovals), evt.data]);
+                // サーバが受理した確証が取れた時点でプレビューを消す。これより
+                // 早いと、送信に失敗したときに添付が画面から消えてしまう。
+                attachmentsHook.clear();
+                return;
               }
+              // 添付付きの送信は再試行ボタンを出さない（D9）。ユーザー発言は
+              // 既に添付付きで永続化されており、同じ attachment_ids を
+              // 再送すると 409 になるため。
+              applyReplyEvent(cid, evt, attachmentIds.length === 0 ? text : undefined);
             },
           },
           controller.signal,
@@ -303,7 +315,53 @@ export function useChat() {
         abortRef.current = null;
       }
     },
-    [reconcileAfterInterruption, attachmentsHook],
+    [reconcileAfterInterruption, applyReplyEvent, attachmentsHook],
+  );
+
+  const decideApprovals = useCallback(
+    async (decisions: ApprovalDecision[]) => {
+      const cid = activeIdRef.current;
+      if (!cid || isStreamingRef.current) return;
+
+      setError(null);
+      setStreamingText('');
+      setIsStreaming(true);
+      isStreamingRef.current = true;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const isStale = () => activeIdRef.current !== cid;
+
+      try {
+        await api.decideApprovals(
+          cid,
+          decisions,
+          {
+            // 受理される前に「承認済み」と見せない。別の画面で先に答えていた（409）ときに、
+            // 選んだ答えと実際の結果が食い違うため。
+            onAccepted: () => {
+              if (!isStale()) setMessages((prev) => prev.map((m) => applyDecisions(m, decisions)));
+            },
+            onEvent: (evt) => {
+              // 再試行は渡さない。承認した操作は実行済みかもしれず、もう一度は送れない。
+              if (!isStale() && evt.event !== 'user') applyReplyEvent(cid, evt);
+            },
+          },
+          controller.signal,
+        );
+      } catch (e) {
+        if (!(e instanceof DOMException && e.name === 'AbortError') && !isStale()) {
+          setError({ message: toErrorMessage(e), scope: 'stream' });
+          setStreamingText(null);
+        }
+        // 通信が切れても、操作は受け付けられていることがある。推測せずサーバに揃える。
+        await reconcileAfterInterruption(cid);
+      } finally {
+        setIsStreaming(false);
+        isStreamingRef.current = false;
+        abortRef.current = null;
+      }
+    },
+    [reconcileAfterInterruption, applyReplyEvent],
   );
 
   const stopStreaming = useCallback(() => {
@@ -336,6 +394,7 @@ export function useChat() {
       created_at: new Date().toISOString(),
       status: 'pending',
       attachments: pendingUser.attachments,
+      approvals: [],
     });
   }
   if (streamingText !== null) {
@@ -347,6 +406,7 @@ export function useChat() {
       created_at: new Date().toISOString(),
       status: 'streaming',
       attachments: [],
+      approvals: [],
     });
   }
 
@@ -362,6 +422,7 @@ export function useChat() {
     startNewConversation,
     removeConversation,
     sendMessage,
+    decideApprovals,
     stopStreaming,
     dismissError,
     retryLastMessage,
@@ -372,6 +433,26 @@ export function useChat() {
     removeAttachment: attachmentsHook.remove,
     isUploadingAttachments: attachmentsHook.isUploading,
     readyAttachmentIds: attachmentsHook.readyIds,
+  };
+}
+
+function expirePendingApprovals(message: Message): Message {
+  if (!message.approvals.some((a) => a.status === 'pending')) return message;
+  return {
+    ...message,
+    approvals: message.approvals.map((a) =>
+      a.status === 'pending' ? { ...a, status: 'expired' } : a,
+    ),
+  };
+}
+
+function applyDecisions(message: Message, decisions: ApprovalDecision[]): Message {
+  return {
+    ...message,
+    approvals: message.approvals.map((a) => {
+      const decision = decisions.find((d) => d.approval_id === a.id);
+      return decision ? { ...a, status: decision.approved ? 'approved' : 'rejected' } : a;
+    }),
   };
 }
 

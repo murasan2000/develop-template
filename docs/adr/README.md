@@ -64,4 +64,5 @@ ADR は必要なときだけ読まれる。
 | [0011](0011-app-agent-architecture.md)        | アプリのエージェントを「Skill + ツール + ポリシー + 実行環境」で組み立てる      | Accepted        |
 | [0012](0012-generated-web-types.md)           | web の HTTP の型は OpenAPI から生成し、契約とのずれを CI で検出する             | Accepted        |
 | [0013](0013-principal-and-ownership.md)       | 認証は差し込み口（Principal）だけを持ち、所有者での絞り込みはリポジトリ層で行う | Accepted        |
-| [0014](0014-skill-toolset-and-tool-policy.md) | Skill は ADK の SkillToolset に載せ、ツールはポリシーで絞って見せる             | Accepted        |
+| [0014](0014-skill-toolset-and-tool-policy.md) | Skill は ADK の SkillToolset に載せ、ツールはポリシーで絞って見せる             | Amended by 0015 |
+| [0015](0015-tool-approval.md)                 | 承認は ADK の確認の仕組みで止め、答えはアプリの DB で確定させる                 | Accepted        |

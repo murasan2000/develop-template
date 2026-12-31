@@ -12,7 +12,9 @@ docstring は「実装メモ」ではなく「LLM向けの仕様書」として�
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+import json
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
@@ -25,12 +27,46 @@ class RegisteredTool:
     """宣言付きのツール。宣言が必須の引数なので、宣言の無いツールは登録できない。"""
 
     function: Callable[..., Any]
+    # 承認カードに出す操作の名前。モデルに書かせると、別の操作に見せかけられるため登録側で決める。
+    title: str
     declaration: ToolDeclaration
 
     @property
     def name(self) -> str:
         """モデルから見える名前。ADK が関数名をそのまま使うのに合わせる。"""
         return self.function.__name__
+
+    @property
+    def parameters(self) -> dict[str, inspect.Parameter]:
+        """モデルが渡せる引数。ADK が差し込む `tool_context` と、`**kwargs` は含めない。"""
+        return {
+            name: parameter
+            for name, parameter in inspect.signature(self.function).parameters.items()
+            if name != "tool_context"
+            and parameter.kind
+            not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+        }
+
+    def display_arguments(self, args: Mapping[str, Any]) -> dict[str, str]:
+        """承認カードに出す引数。モデルが省いて既定値で動くものも、利用者には見せる。
+
+        値はここで文字列にする。数値のまま画面に渡すと、JavaScript で大きな整数が丸められ、
+        実際と違う値を承認させてしまうため。
+        """
+        shown = {}
+        for name, parameter in self.parameters.items():
+            if name in args:
+                value = args[name]
+            elif parameter.default is not inspect.Parameter.empty:
+                value = parameter.default
+            else:
+                continue
+            shown[name] = (
+                value
+                if isinstance(value, str)
+                else json.dumps(value, ensure_ascii=False, indent=2, default=str)
+            )
+        return shown
 
 
 # 夏時間が無いので固定の差で足りる（`zoneinfo` は、軽いイメージに時差のデータが無いことがある）。
@@ -63,6 +99,7 @@ def get_current_time() -> dict[str, str]:
 TOOLS: tuple[RegisteredTool, ...] = (
     RegisteredTool(
         get_current_time,
-        ToolDeclaration(side_effect=SideEffect.NONE, data=DataSensitivity.PUBLIC),
+        title="現在の日時を調べる",
+        declaration=ToolDeclaration(side_effect=SideEffect.NONE, data=DataSensitivity.PUBLIC),
     ),
 )

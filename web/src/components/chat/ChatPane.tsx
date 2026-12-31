@@ -1,4 +1,4 @@
-import type { Conversation } from '../../types/api';
+import type { ApprovalDecision, Conversation } from '../../types/api';
 import type { DisplayMessage } from '../../hooks/useChat';
 import type { PendingAttachment } from '../../hooks/useAttachments';
 import { displayTitle } from '../../utils/format';
@@ -24,6 +24,7 @@ type ChatPaneProps = {
   isStreaming: boolean;
   error: ConversationError | null;
   onSend: (text: string, attachmentIds: string[]) => void;
+  onDecideApprovals: (decisions: ApprovalDecision[]) => void;
   onStop: () => void;
   onOpenSidebar: () => void;
   onStartNew: () => void;
@@ -43,6 +44,7 @@ export function ChatPane({
   isStreaming,
   error,
   onSend,
+  onDecideApprovals,
   onStop,
   onOpenSidebar,
   onStartNew,
@@ -77,7 +79,11 @@ export function ChatPane({
         isLoadingMessages ? (
           <div className="chat-pane__loading">読み込み中…</div>
         ) : (
-          <MessageList messages={messages} />
+          <MessageList
+            messages={messages}
+            isStreaming={isStreaming}
+            onDecideApprovals={onDecideApprovals}
+          />
         )
       ) : (
         <EmptyState onStart={onStartNew} />

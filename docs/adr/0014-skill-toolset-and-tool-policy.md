@@ -1,6 +1,6 @@
 # ADR-0014: Skill は ADK の SkillToolset に載せ、ツールはポリシーで絞って見せる
 
-- Status: Accepted
+- Status: Amended by [ADR-0015](0015-tool-approval.md)
 - Date: 2026-12-31
 
 ## Context

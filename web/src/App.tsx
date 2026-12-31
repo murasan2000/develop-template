@@ -46,6 +46,7 @@ function App() {
           isStreaming={chat.isStreaming}
           error={conversationError}
           onSend={(text, attachmentIds) => void chat.sendMessage(text, attachmentIds)}
+          onDecideApprovals={(decisions) => void chat.decideApprovals(decisions)}
           onStop={chat.stopStreaming}
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onStartNew={chat.startNewConversation}

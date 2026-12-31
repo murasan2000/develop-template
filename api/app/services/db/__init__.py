@@ -9,13 +9,14 @@ from app.services.db.engine import (
     init_models,
     session_scope,
 )
-from app.services.db.models import Base, Conversation, FileRecord, Message
+from app.services.db.models import Base, Conversation, FileRecord, Message, ToolApproval
 
 __all__ = [
     "Base",
     "Conversation",
     "FileRecord",
     "Message",
+    "ToolApproval",
     "create_engine",
     "create_session_factory",
     "init_models",
