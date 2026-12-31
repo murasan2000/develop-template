@@ -1,6 +1,6 @@
 # ADR-0002: web / api / agent の 3 層と、`api-contract.md` を唯一の契約にする
 
-- Status: Accepted
+- Status: Amended by [ADR-0012](0012-generated-web-types.md)（`web/src/types/api.ts` の合わせ方）
 - Date: 2026-12-21（決定自体は初期実装時。記録のみこの日）
 
 ## Context

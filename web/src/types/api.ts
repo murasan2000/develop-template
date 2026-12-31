@@ -1,63 +1,26 @@
-// docs/api-contract.md の型定義に 1:1 対応させる。
-// バックエンド（FastAPI）側のスキーマが変わったら、まずこのファイルと契約書を
-// 同時に更新する。
+// 画面が使う API の型。HTTP の型は API（Pydantic）から生成した generated.ts に
+// 契約書（docs/api-contract.md）の名前を付け直すだけにし、形を手で書かない
+// （手書きの写しは、片方だけ直したずれに型チェックでも気づけないため。ADR-0012）。
+// API の型を変えたら `npm run generate:api-types` で generated.ts を作り直す。
+import type { components } from './generated';
 
-export type Role = 'user' | 'assistant';
+type Schemas = components['schemas'];
 
-export type Conversation = {
-  id: string; // UUID
-  title: string;
-  created_at: string; // ISO 8601 (UTC)
-  updated_at: string;
-};
-
-// ファイル置き場の用途区分。ストレージのレイアウト `storage/<purpose>/<uuid>/<filename>`
-// の第 1 階層に一致する。generated は将来のエージェント生成ファイル用の予約で、
-// 現時点では API 経由で作られることはない（サーバは常に uploads として保存する）。
-export type FilePurpose = 'uploads' | 'generated';
-
-export type FileMeta = {
-  id: string; // UUID
-  filename: string; // サニタイズ済みの表示名
-  mime_type: string;
-  size_bytes: number;
-  purpose: FilePurpose;
-  created_at: string; // ISO 8601 (UTC)
-  content_url: string; // 例: "/api/files/<id>/content"
-};
-
-export type Message = {
-  id: string; // UUID
-  conversation_id: string;
-  role: Role;
-  content: string;
-  created_at: string;
-  attachments: FileMeta[]; // 添付が無ければ空配列（null / undefined にはしない）
-};
-
-export type ConversationDetail = {
-  conversation: Conversation;
-  messages: Message[];
-};
-
-export type HealthResponse = {
-  status: 'ok';
-  model: string;
-  database: 'ok' | 'error';
-};
+export type Conversation = Schemas['ConversationOut'];
+export type FileMeta = Schemas['FileOut'];
+export type FilePurpose = FileMeta['purpose'];
+export type Message = Schemas['MessageOut'];
+export type Role = Message['role'];
+export type ConversationDetail = Schemas['ConversationDetail'];
+export type HealthResponse = Schemas['HealthResponse'];
 
 // --- リクエストボディ --------------------------------------------------------
 
-export type CreateConversationRequest = {
-  title?: string | null;
-};
-
-export type SendMessageRequest = {
-  content: string; // attachment_ids が空でないときに限り空文字を許す
-  attachment_ids?: string[]; // 省略時は [] として扱う
-};
+export type CreateConversationRequest = Schemas['CreateConversationRequest'];
+export type SendMessageRequest = Schemas['SendMessageRequest'];
 
 // --- SSE イベント ------------------------------------------------------------
+// イベントの形は OpenAPI に出ないので、ここだけは契約書に合わせて手で書く。
 // event 名ごとに data の形が異なるため、判別可能なユニオンとして表現する。
 // api/client.ts のパーサはこの型に沿って event/data を組み立てる。
 
