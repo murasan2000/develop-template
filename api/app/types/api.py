@@ -89,7 +89,11 @@ class FileOut(BaseModel):
 class MessageOut(BaseModel):
     """メッセージ 1 件のレスポンス表現。"""
 
-    model_config = ConfigDict(from_attributes=True)
+    # 既定値のあるフィールドは、そのままだと OpenAPI で「省略されうる」と出る。
+    # レスポンスには必ず入る（契約）ので、生成される web の型でも必須にする。
+    model_config = ConfigDict(
+        from_attributes=True, json_schema_serialization_defaults_required=True
+    )
 
     id: uuid.UUID
     conversation_id: uuid.UUID
@@ -114,6 +118,9 @@ class ConversationDetail(BaseModel):
 
 class HealthResponse(BaseModel):
     """ヘルスチェック応答。"""
+
+    # MessageOut と同じ理由（既定値のある `status` も必ず返る）。
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     status: Literal["ok"] = "ok"
     model: str

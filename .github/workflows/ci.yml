@@ -98,6 +98,28 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  # API（Pydantic）から web の型を生成し直し、コミット済みの generated.ts と比べる。
+  # api だけ・web だけの変更でもずれるので、どちらが変わっても動かす。
+  api-types:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run check:api-types
+        working-directory: web
+
   guardrails:
     needs: changes
     if: needs.changes.outputs.guardrails == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

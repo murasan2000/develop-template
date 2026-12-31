@@ -15,7 +15,8 @@ web/src/
     common/      画面横断の小物
   hooks/         画面ごとの状態管理フック（useChat.ts 等）
   api/client.ts  バックエンド API 呼び出しの一箇所集約（SSE の読み取り含む）
-  types/api.ts   docs/api-contract.md の型に 1:1 対応する型定義
+  types/api.ts   画面が使う型。generated.ts の再公開と、SSE イベントの手書きの型
+  types/generated.ts  API の OpenAPI から生成した型（手で編集しない）
   utils/         フォーマット等の純粋関数
 ```
 
@@ -39,9 +40,14 @@ web/src/
 
 ## 型
 
-`types/api.ts` は `docs/api-contract.md` と 1:1 に対応させる。バックエンドの
-Pydantic 型を変えたら、**まず契約ファイルを直してから**両側を追随させる
-（片側だけ直すと、型は通るのに実行時に壊れる状態になる）。
+HTTP の型は API の OpenAPI から `types/generated.ts` に生成し、`types/api.ts` が
+契約書の名前で再公開する（[ADR-0012](../../../docs/adr/0012-generated-web-types.md)）。
+画面からは `types/api.ts` だけを import する。
+
+- バックエンドの Pydantic 型を変えるときは、**まず `docs/api-contract.md` を直してから**
+  Pydantic 型を直し、`npm run generate:api-types` で作り直す。
+- **SSE のイベントの型だけは手書き**（OpenAPI に出ない）。CI は守ってくれないので、
+  契約書・`api/app/types/api.py` の `*EventPayload` と合わせて直す。
 
 ## デザイン方針
 
@@ -59,6 +65,7 @@ Pydantic 型を変えたら、**まず契約ファイルを直してから**両�
 ```bash
 npm run lint    # eslint
 npm run build   # tsc -b && vite build（型チェックを含む）
+npm run check:api-types   # generated.ts が API と一致しているか（uv が要る）
 ```
 
 開発サーバは `npm run dev`（:5173、`/api` を `VITE_PROXY_TARGET`（既定 :8000）へプロキシ）。

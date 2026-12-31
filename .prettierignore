@@ -8,3 +8,5 @@ coverage/
 package-lock.json
 uv.lock
 CHANGELOG.md
+# 生成物。整形すると CI の差分検査（npm run check:api-types）が落ちる。
+web/src/types/generated.ts
