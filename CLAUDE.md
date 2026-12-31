@@ -5,6 +5,8 @@
 
 このファイルは毎ターン読み込まれるため、**守るルールだけ**を書く。
 理由・背景は `docs/adr/`（必要なときだけ読む）に置き、ここからリンクする。
+迷ったときの判断基準: `docs/PRODUCT.md`（プロダクト原則）/ `docs/DESIGN.md`（設計原則）/
+`docs/SECURITY.md`（脅威モデルと既知の穴。認可・外部入力・ツールに触れる変更では必ず読む）。
 
 ## 構成
 
@@ -21,7 +23,9 @@ web/   React + TypeScript + Vite
   src/api/client.ts       バックエンド呼び出しの集約（SSE 含む）
   src/types/api.ts        docs/api-contract.md に 1:1 対応
 docs/  api-contract.md（層の間の契約）/ features/（機能仕様）/ plans/（実装計画）/ adr/（設計判断）
+      PRODUCT.md / DESIGN.md / SECURITY.md（今の方針）
 scripts/dev-api.sh        devcontainer 内で api を起動する
+scripts/verify/           動作確認のスクリプト（verify スキルが使う）
 ```
 
 ## 起動と検証
@@ -88,17 +92,21 @@ python3 .claude/hooks/test_guard_tools.py && python3 .claude/hooks/test_format_o
    自明な修正には使わない。
 4. 実装する。契約変更と依存追加は親が先に行い、builder（`frontend-builder` /
    `backend-builder` / `agent-builder`）を並列に呼ぶ。commit は親がまとめて行う。
-5. 上記の検証コマンドを通し、受け入れ条件どおりに動くことを確かめる。
+5. 上記の検証コマンドを通し、**`verify` スキルで画面から受け入れ条件を確かめる**。
+   テストが通っただけでは「動いた」と報告しない。
 6. `/code-review` で自己レビューし、セキュリティに関わる変更なら `/security-review` も通す。
 7. ブランチ・commit・PR は `git-workflow` スキルに従う（draft PR、`Refs #N`）。
    PR を出すとき、機能ファイルの状態と `docs/features/README.md` の一覧を更新する。
+8. PR を出したら、CI が緑・競合なし・レビューに答え済みになるまで `steward` スキルに従って
+   面倒を見る。main へのマージは人が判断する。
 
 ## ガードレール
 
 `.claude/settings.json`（permissions）と `.claude/hooks/guard-tools.py`（PreToolUse）の 2 段。
 加えて `format-on-edit.py`（PostToolUse）が編集したファイルを整形・lint し、自動で直せない
 違反だけを返してくる。返ってきたらその場で直す。
-意図と仕様は [ADR-0007](docs/adr/0007-guardrails.md)。
+意図と仕様は [ADR-0007](docs/adr/0007-guardrails.md)。既定のモードは auto
+（[ADR-0010](docs/adr/0010-dev-operating-model.md)）。必ず止めたいものは deny とフックで止める。
 
 - フックのルールを足すときは、**先に `test_guard_tools.py` にケースを足す**。
 - コマンド文字列に `.env` が現れるだけでブロックされる。ファイルは `Write` ツールで書く。
