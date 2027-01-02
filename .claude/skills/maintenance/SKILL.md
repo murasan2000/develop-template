@@ -79,7 +79,7 @@ cd web && npx --yes knip --no-config-hints    # 先に npm ci。無いと依存�
 
 ## 文書のずれ
 
-対象は `CLAUDE.md`・`README.md`・`docs/`・`.devcontainer/README.md`・`.claude/skills/`。
+対象は `CLAUDE.md`・`README.md`・`docs/`（`guide.html` を含む）・`.devcontainer/README.md`・`.claude/skills/`。
 
 1. 相対リンクの切れを機械的に探す（リポジトリのルートで実行。何も出なければ切れは無い）。
 
@@ -87,18 +87,19 @@ cd web && npx --yes knip --no-config-hints    # 先に npm ci。無いと依存�
    python3 - <<'EOF'
    import pathlib, re, subprocess
 
-   for name in subprocess.check_output(["git", "ls-files", "*.md"], text=True).splitlines():
+   for name in subprocess.check_output(["git", "ls-files", "*.md", "docs/guide.html"], text=True).splitlines():
        path = pathlib.Path(name)
        text = re.sub(r"```.*?```", "", path.read_text(), flags=re.S)
-       for link in re.findall(r"\]\(([^)#\s]+)", text):
+       for link in re.findall(r"(?:\]\(|href=\")([^)#\s\"]+)", text):
            if not re.match(r"[a-z]+:", link) and not (path.parent / link).exists():
                print(f"{name}: {link}")
    EOF
    ````
 
 2. 文中のパス・コマンド・一覧を実物と突き合わせる。
-   - `CLAUDE.md` と `README.md` の構成図 ↔ `git ls-files`
-   - `README.md` のスキル一覧 ↔ `.claude/skills/`
+   - `CLAUDE.md` と `docs/guide.html` の構成図 ↔ `git ls-files`
+   - `docs/guide.html` のスキル一覧 ↔ `.claude/skills/`、設定の表 ↔ `.env.example`、起動とコピーの
+     手順 ↔ `README.md`
    - `CLAUDE.md` の検証コマンド ↔ `.github/workflows/ci.yml`
    - `docs/adr/README.md` の一覧の Status ↔ 各 ADR の Status
    - `docs/features/README.md` の一覧の状態 ↔ 各機能ファイルの状態と、main に入ったかどうか
